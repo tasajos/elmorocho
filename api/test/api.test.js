@@ -13,6 +13,19 @@ const db = { ...config.db, database: `${config.db.database}_test` };
 let pool;
 let servidor;
 let base;
+// Drive de mentira: guarda en memoria lo que se sube.
+const drive = new Map();
+const almacen = {
+  subir: async ({ buffer, nombre, mime }) => { const id = `drive-${drive.size + 1}`; drive.set(id, { buffer, nombre, mime, papelera: false }); return id; },
+  bajar: async (id) => drive.get(id).buffer,
+  quitar: async (id) => { drive.get(id).papelera = true; },
+};
+const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 7)]);
+const subir = (c, ruta, datos, { nombre = 'foto.jpg', cabecera = { 'X-Requested-With': 'elmorocho' } } = {}) => {
+  const form = new FormData();
+  form.append('foto', new Blob([datos]), nombre);
+  return fetch(base + ruta, { method: 'POST', headers: { cookie: c.cookie(), ...cabecera }, body: form });
+};
 
 function cliente() {
   let cookie = '';
@@ -25,7 +38,7 @@ function cliente() {
     if (puesta) cookie = puesta.split(';')[0];
     return { status: res.status, cuerpo: await res.json().catch(() => null), cookie: puesta };
   };
-  return { get: (r) => pedir('GET', r), post: (r, c = {}, t) => pedir('POST', r, c, t), entrar: (usuario, clave) => pedir('POST', '/api/entrar', { usuario, clave }) };
+  return { cookie: () => cookie, get: (r) => pedir('GET', r), post: (r, c = {}, t) => pedir('POST', r, c, t), entrar: (usuario, clave) => pedir('POST', '/api/entrar', { usuario, clave }) };
 }
 const accion = async (c, nombre, datos) => {
   const r = await c.post(`/api/acciones/${nombre}`, datos);
@@ -44,7 +57,7 @@ test.before(async () => {
   for (const [usuario, rol] of [['jefa', 'admin'], ['peon1', 'operador']]) {
     await pool.query('INSERT INTO usuarios SET ?', [{ usuario, nombre: usuario, rol, clave: await claves.cifrar(`clave-de-${usuario}`) }]);
   }
-  servidor = crearApp({ pool, config: { ...config, produccion: false, webDir: __dirname }, limiteAcceso: 1000 }).listen(0);
+  servidor = crearApp({ pool, almacen, config: { ...config, produccion: false, webDir: __dirname }, limiteAcceso: 1000 }).listen(0);
   base = `http://127.0.0.1:${servidor.address().port}`;
 });
 test.after(async () => {
@@ -261,6 +274,142 @@ test('perfil y cambios de rol', async () => {
   assert.equal((await c.get('/api/usuarios')).status, 403);
 });
 
+test('matriz de roles y permisos', async () => {
+  const admin = cliente();
+  await admin.entrar('jefa', 'clave-de-jefa');
+  const m = (await admin.get('/api/roles')).cuerpo;
+  assert.deepEqual(m.roles.map((r) => [r.id, r.fijo]), [['admin', true], ['operador', true]]);
+  assert.equal(m.roles[0].permisos.length, m.permisos.length);
+  assert.deepEqual(m.roles[1].permisos, ['cultivos', 'ganado', 'personal', 'calendario', 'registro', 'fotos']);
+
+  // Rol nuevo que solo puede anotar ganado.
+  const creado = await admin.post('/api/roles', { nombre: 'Veterinario', permisos: ['ganado'] });
+  assert.equal(creado.status, 201);
+  const vet = creado.cuerpo.roles.find((r) => r.nombre === 'Veterinario');
+  assert.equal((await admin.post('/api/roles', { nombre: 'Veterinario' })).status, 409);
+  assert.equal((await admin.post('/api/roles', { nombre: 'X', permisos: ['volar'] })).status, 400);
+  await admin.post('/api/usuarios', { usuario: 'vet1', nombre: 'Vet Uno', rol: vet.id, clave: 'larga-larga' });
+  const v = cliente();
+  const entrada = await v.entrar('vet1', 'larga-larga');
+  assert.deepEqual([entrada.cuerpo.usuario.rolNombre, entrada.cuerpo.usuario.permisos], ['Veterinario', ['ganado']]);
+  assert.equal((await v.post('/api/acciones/vaca-anotar', { id: 'v1', tipo: 'salud', valor: 'Revisión general' })).status, 200);
+  for (const [accion, datos] of [['regar', { id: 'a1' }], ['asistencia', { id: 'p1', asistencia: 'falta' }], ['anotar', { tipo: 'general', texto: 'x' }], ['tarea-marcar', { id: 'e1', hecho: true }], ['area-agregar', { nombre: 'X', color: '#112233' }]]) {
+    assert.equal((await v.post(`/api/acciones/${accion}`, datos)).status, 403, accion);
+  }
+  for (const ruta of ['/api/usuarios', '/api/roles', '/api/respaldo']) assert.equal((await v.get(ruta)).status, 403, ruta);
+  assert.equal((await v.post(`/api/roles/${vet.id}`, { permisos: Object.keys(require('../src/catalogos').PERMISOS) })).status, 403);
+
+  // Al marcar la casilla en la matriz, el permiso vale de inmediato.
+  assert.equal((await admin.post(`/api/roles/${vet.id}`, { permisos: ['ganado', 'registro', 'usuarios'], nombre: 'Veterinaria' })).status, 200);
+  assert.equal((await v.post('/api/acciones/anotar', { tipo: 'ganado', texto: 'Nota de la veterinaria' })).status, 200);
+  assert.equal((await v.get('/api/granja')).cuerpo.usuario.rolNombre, 'Veterinaria');
+
+  // Con el permiso "usuarios" gestiona cuentas, pero no puede crear ni tocar administradores ni la matriz.
+  assert.equal((await v.post('/api/usuarios', { usuario: 'ayud1', nombre: 'Ayudante', rol: 'operador', clave: 'larga-larga' })).status, 201);
+  assert.equal((await v.post('/api/usuarios', { usuario: 'trampa', nombre: 'T', rol: 'admin', clave: 'larga-larga' })).status, 403);
+  const lista = (await v.get('/api/usuarios')).cuerpo;
+  const de = (u) => lista.find((x) => x.usuario === u).id;
+  assert.equal((await v.post(`/api/usuarios/${de('ayud1')}`, { rol: 'admin' })).status, 403);
+  assert.equal((await v.post(`/api/usuarios/${de('jefa')}`, { clave: 'robada-robada' })).status, 403);
+  assert.equal((await v.post(`/api/usuarios/${de('jefa')}`, { activo: false })).status, 403);
+  assert.equal((await v.post(`/api/usuarios/${de('vet1')}`, { rol: 'admin' })).status, 403);
+  assert.equal((await v.post('/api/roles', { nombre: 'Super', permisos: ['respaldo'] })).status, 403);
+  assert.equal((await v.post('/api/usuarios', { usuario: 'otro9', nombre: 'O', rol: 'no-existe', clave: 'larga-larga' })).status, 400);
+
+  // El administrador no se puede recortar, y los roles en uso o del sistema no se eliminan.
+  assert.equal((await admin.post('/api/roles/admin', { permisos: [] })).status, 400);
+  assert.equal((await admin.post('/api/roles/operador/eliminar')).status, 400);
+  assert.equal((await admin.post('/api/roles/operador', { nombre: 'Otro' })).status, 400);
+  assert.equal((await admin.post(`/api/roles/${vet.id}/eliminar`)).status, 409);
+  assert.equal((await admin.post(`/api/usuarios/${de('vet1')}`, { rol: 'operador' })).status, 200);
+  assert.equal((await admin.post(`/api/roles/${vet.id}/eliminar`)).status, 200);
+  assert.equal((await v.get('/api/usuarios')).status, 403);
+  assert.equal((await admin.post('/api/roles/operador', { permisos: [] })).status, 200);
+  assert.equal((await v.post('/api/acciones/regar', { id: 'a1' })).status, 403);
+  assert.equal((await admin.post('/api/roles/operador', { permisos: ['cultivos', 'ganado', 'personal', 'calendario', 'registro', 'fotos'] })).status, 200);
+});
+
+test('categorías del registro: las crea quien tiene el permiso', async () => {
+  const admin = cliente();
+  const op = cliente();
+  await admin.entrar('jefa', 'clave-de-jefa');
+  await op.entrar('peon1', 'otra-clave-1');
+  assert.equal((await op.post('/api/acciones/area-agregar', { nombre: 'Clima', color: '#2b74d0' })).status, 403);
+  assert.equal((await admin.post('/api/acciones/area-agregar', { nombre: 'Clima', color: 'rojo' })).status, 400);
+  const a = await accion(admin, 'area-agregar', { nombre: 'Clima', color: '#2B74D0' });
+  const clima = a.granja.areas.find((x) => x.nombre === 'Clima');
+  assert.deepEqual([clima.color, clima.fija, a.granja.areas.length], ['#2b74d0', false, 5]);
+  assert.equal((await admin.post('/api/acciones/area-agregar', { nombre: 'Clima', color: '#2b74d0' })).status, 409);
+
+  // Cualquiera con permiso de registro la usa; una categoría inventada se rechaza.
+  const n = await accion(op, 'anotar', { tipo: clima.id, texto: 'Granizada fuerte en la tarde' });
+  assert.equal(n.granja.registro[0].tipo, clima.id);
+  assert.equal((await op.post('/api/acciones/anotar', { tipo: 'inventada', texto: 'x' })).status, 404);
+  assert.equal((await op.post('/api/acciones/tarea-agregar', { titulo: 'x', fecha: hoy(), hora: '08:00', tipo: '__proto__' })).status, 404);
+
+  assert.equal((await accion(admin, 'area-editar', { id: clima.id, nombre: 'Clima y lluvias', color: '#0f3a78' })).granja.areas.find((x) => x.id === clima.id).nombre, 'Clima y lluvias');
+  assert.equal((await admin.post('/api/acciones/area-eliminar', { id: clima.id })).status, 409);
+  assert.equal((await admin.post('/api/acciones/area-eliminar', { id: 'ganado' })).status, 409);
+  const b = await accion(admin, 'area-agregar', { nombre: 'Visitas', color: '#f0691a' });
+  const visitas = b.granja.areas.find((x) => x.nombre === 'Visitas');
+  assert.equal((await accion(admin, 'area-eliminar', { id: visitas.id })).granja.areas.some((x) => x.id === visitas.id), false);
+});
+
+test('fotografías: van al almacén y solo las ve quien tiene sesión', async () => {
+  const c = cliente();
+  await c.entrar('peon1', 'otra-clave-1');
+  assert.equal((await c.get('/api/granja')).cuerpo.fotosActivas, true);
+
+  // Sin la cabecera propia (un formulario de otro sitio), sin sesión, o con algo que no es una foto: nada.
+  assert.equal((await subir(c, '/api/fotos/vacas/v1', JPG, { cabecera: {} })).status, 415);
+  assert.equal((await subir(cliente(), '/api/fotos/vacas/v1', JPG)).status, 401);
+  assert.equal((await subir(c, '/api/fotos/vacas/v1', Buffer.from('<svg onload=alert(1)>'), { nombre: 'foto.jpg' })).status, 400);
+  assert.equal((await subir(c, '/api/fotos/vacas/v1', Buffer.alloc(9 * 1024 * 1024, 1))).status, 400);
+  assert.equal((await subir(c, '/api/fotos/usuarios/1', JPG)).status, 404);
+  assert.equal((await subir(c, '/api/fotos/vacas/zz', JPG)).status, 404);
+  assert.equal(drive.size, 0);
+
+  const r = await subir(c, '/api/fotos/vacas/v1', JPG, { nombre: '../../x.php' });
+  assert.equal(r.status, 200);
+  const g = (await r.json()).granja;
+  const foto = g.vacas.find((v) => v.id === 'v1').foto;
+  assert.match(g.registro[0].texto, /^Nueva foto de Lucera \(014\)\.$/);
+  const [guardada] = [...drive.values()];
+  assert.match(guardada.nombre, /^vacas-[0-9a-f]+\.jpg$/);
+  assert.equal(guardada.mime, 'image/jpeg');
+
+  const vista = await fetch(`${base}/api/fotos/${foto}`, { headers: { cookie: c.cookie() } });
+  assert.deepEqual([vista.status, vista.headers.get('content-type'), vista.headers.get('x-content-type-options')], [200, 'image/jpeg', 'nosniff']);
+  assert.ok(Buffer.from(await vista.arrayBuffer()).equals(JPG));
+  assert.equal((await fetch(`${base}/api/fotos/${foto}`)).status, 401);
+
+  // Al cambiarla, la anterior va a la papelera de Drive y deja de servirse.
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(50, 1)]);
+  const r2 = await subir(c, '/api/fotos/vacas/v1', png);
+  const foto2 = (await r2.json()).granja.vacas.find((v) => v.id === 'v1').foto;
+  assert.notEqual(foto2, foto);
+  assert.deepEqual([...drive.values()].map((d) => d.papelera), [true, false]);
+  assert.equal((await c.get(`/api/fotos/${foto}`)).status, 404);
+  assert.equal((await subir(c, '/api/fotos/parcelas/a1', JPG)).status, 200);
+  assert.equal((await subir(c, '/api/fotos/personal/p1', JPG)).status, 200);
+
+  const q = await c.post('/api/fotos/vacas/v1/quitar');
+  assert.equal(q.cuerpo.granja.vacas.find((v) => v.id === 'v1').foto, null);
+  assert.equal((await c.post('/api/fotos/vacas/v1/quitar')).status, 409);
+  assert.equal((await pool.query('SELECT COUNT(*) n FROM fotos'))[0][0].n, 2);
+
+  // Sin el permiso "fotos" no se sube; sin Drive configurado, el sistema lo dice.
+  const admin = cliente();
+  await admin.entrar('jefa', 'clave-de-jefa');
+  await admin.post('/api/roles/operador', { permisos: ['ganado'] });
+  assert.equal((await subir(c, '/api/fotos/vacas/v2', JPG)).status, 403);
+  await admin.post('/api/roles/operador', { permisos: ['cultivos', 'ganado', 'personal', 'calendario', 'registro', 'fotos'] });
+  const sinDrive = crearApp({ pool, config: { ...config, produccion: false, webDir: __dirname }, limiteAcceso: 1000 }).listen(0);
+  const res = await fetch(`http://127.0.0.1:${sinDrive.address().port}/api/fotos/vacas/v2`, { method: 'POST', headers: { cookie: c.cookie(), 'X-Requested-With': 'elmorocho' }, body: (() => { const f = new FormData(); f.append('foto', new Blob([JPG]), 'a.jpg'); return f; })() });
+  assert.equal(res.status, 503);
+  sinDrive.close();
+});
+
 test('respaldo: solo el administrador, y se puede restaurar', async () => {
   const op = cliente();
   await op.entrar('rolero', 'larga-larga');
@@ -285,9 +434,10 @@ test('respaldo: solo el administrador, y se puede restaurar', async () => {
   try {
     await con.query('DROP DATABASE IF EXISTS ??; CREATE DATABASE ?? CHARACTER SET utf8mb4; USE ??', [copia, copia, copia]);
     await con.query(sql);
-    for (const tabla of ['usuarios', 'personal', 'asistencia', 'parcelas', 'cosechas', 'vacas', 'anotaciones_vaca', 'eventos', 'registro']) {
-      const [original] = await pool.query('SELECT * FROM ?? ORDER BY id', [tabla]);
-      const [restaurada] = await con.query('SELECT * FROM ?? ORDER BY id', [tabla]);
+    for (const tabla of ['roles', 'rol_permisos', 'usuarios', 'areas', 'fotos', 'personal', 'asistencia', 'parcelas', 'cosechas', 'vacas', 'anotaciones_vaca', 'eventos', 'registro']) {
+      const orden = tabla === 'rol_permisos' ? 'rol_id, permiso' : 'id';
+      const [original] = await pool.query(`SELECT * FROM ?? ORDER BY ${orden}`, [tabla]);
+      const [restaurada] = await con.query(`SELECT * FROM ?? ORDER BY ${orden}`, [tabla]);
       assert.ok(original.length > 0, tabla);
       assert.deepEqual(restaurada, original, tabla);
     }

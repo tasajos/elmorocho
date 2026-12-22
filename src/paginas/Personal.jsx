@@ -3,7 +3,7 @@ import { Phone, Plus, UserPlus } from 'lucide-react'
 import { ASISTENCIA, ROLES } from '../datos/catalogos.js'
 import { useGranja } from '../estado/GranjaContext.jsx'
 import { diaSemana, fechaCompleta, hoy, lunesDe, sumarDias } from '../estado/fechas.js'
-import { Campo, Encabezado, Filtros, leerFormulario, Panel, Tarea } from '../componentes/Base.jsx'
+import { CambiarFoto, Campo, Encabezado, estiloArea, Filtros, leerFormulario, Panel, Tarea } from '../componentes/Base.jsx'
 import { Foto, Retrato } from '../componentes/Dibujos.jsx'
 import FormularioEvento from '../componentes/FormularioEvento.jsx'
 
@@ -22,12 +22,13 @@ function Alta({ alCerrar }) {
 }
 
 function Ficha({ persona, alCerrar, alAsignar }) {
-  const { eventos } = useGranja()
+  const { eventos, puede } = useGranja()
   const tareas = eventos.filter((e) => e.responsable === persona.id && (e.fecha >= hoy() || !e.hecho)).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora))
   return (
     <Panel titulo={persona.nombre} alCerrar={alCerrar}>
       <div className="ficha-persona"><Retrato persona={persona} /><div><strong>{ROLES[persona.rol].nombre}</strong><p>Desde {fechaCompleta(persona.ingreso)}</p><p className="telefono"><Phone size={18} />{persona.telefono}</p></div></div>
-      <div className="bloque-titulo"><h3>Tareas asignadas</h3><button type="button" className="boton" onClick={alAsignar}><Plus size={20} />Asignar</button></div>
+      <CambiarFoto tabla="personal" id={persona.id} tiene={Boolean(persona.foto)} />
+      <div className="bloque-titulo"><h3>Tareas asignadas</h3>{puede('calendario') && <button type="button" className="boton" onClick={alAsignar}><Plus size={20} />Asignar</button>}</div>
       {tareas.length ? (
         <ul className="lista">{tareas.map((t) => <Tarea key={t.id} evento={{ ...t, hora: `${fechaCompleta(t.fecha)}, ${t.hora}` }} conResponsable={false} />)}</ul>
       ) : <p className="vacio">Sin tareas pendientes.</p>}
@@ -36,7 +37,7 @@ function Ficha({ persona, alCerrar, alAsignar }) {
 }
 
 function Semana({ personas, alAsignar }) {
-  const { eventos } = useGranja()
+  const { eventos, area, puede } = useGranja()
   const lunes = lunesDe(hoy())
   const dias = Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i))
   return (
@@ -50,8 +51,8 @@ function Semana({ personas, alAsignar }) {
                 const suyas = eventos.filter((e) => e.fecha === d && e.responsable === p.id)
                 return (
                   <td key={d} className={d === hoy() ? 'es-hoy' : ''}>
-                    {suyas.map((e) => <span key={e.id} className={`ficha-evento t-${e.tipo} ${e.hecho ? 'hecho' : ''}`}>{e.titulo}</span>)}
-                    {d >= hoy() && <button type="button" onClick={() => alAsignar(p.id, d)} aria-label={`Asignar tarea a ${p.nombre}, día ${Number(d.slice(8))}`}><Plus size={18} /></button>}
+                    {suyas.map((e) => <span key={e.id} className={`ficha-evento t-${e.tipo} ${e.hecho ? 'hecho' : ''}`} style={estiloArea(area(e.tipo))}>{e.titulo}</span>)}
+                    {d >= hoy() && puede('calendario') && <button type="button" onClick={() => alAsignar(p.id, d)} aria-label={`Asignar tarea a ${p.nombre}, día ${Number(d.slice(8))}`}><Plus size={18} /></button>}
                   </td>
                 )
               })}
@@ -64,7 +65,8 @@ function Semana({ personas, alAsignar }) {
 }
 
 export default function Personal() {
-  const { personal, eventos, marcarAsistencia } = useGranja()
+  const { personal, eventos, marcarAsistencia, puede } = useGranja()
+  const edita = puede('personal')
   const [vista, setVista] = useState('hoy')
   const [rol, setRol] = useState('todos')
   const [abierta, setAbierta] = useState(null)
@@ -77,7 +79,7 @@ export default function Personal() {
   return (
     <div className="pagina">
       <Encabezado titulo="Personal" detalle={`Hoy: ${cuenta('presente')} presentes, ${cuenta('permiso')} con permiso y ${cuenta('falta')} ${cuenta('falta') === 1 ? 'falta' : 'faltas'}.`}>
-        <button type="button" className="boton principal" onClick={() => setAlta(true)}><UserPlus size={20} />Nueva persona</button>
+        {edita && <button type="button" className="boton principal" onClick={() => setAlta(true)}><UserPlus size={20} />Nueva persona</button>}
       </Encabezado>
       <div className="mosaico resumen-personal">
         <div className="ficha k-azul"><span>Presentes</span><b className="cifra">{cuenta('presente')} <small>de {personal.length}</small></b></div>
@@ -99,7 +101,7 @@ export default function Personal() {
                   <span><strong>{p.nombre}</strong><small>{ROLES[p.rol].nombre}</small></span></button>
                 <p>{suyas.length ? suyas.map((e) => e.titulo).join(', ') : 'Sin tareas para hoy'}</p>
                 <div className="asistencia" role="group" aria-label={`Asistencia de ${p.nombre}`}>
-                  {Object.entries(ASISTENCIA).map(([k, n]) => <button key={k} type="button" className={`as-${k}`} aria-pressed={p.asistencia === k} onClick={() => p.asistencia !== k && marcarAsistencia(p.id, k)}>{n}</button>)}
+                  {Object.entries(ASISTENCIA).map(([k, n]) => <button key={k} type="button" className={`as-${k}`} aria-pressed={p.asistencia === k} disabled={!edita} onClick={() => p.asistencia !== k && marcarAsistencia(p.id, k)}>{n}</button>)}
                 </div>
               </li>
             )

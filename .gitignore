@@ -5,3 +5,4 @@ desplegar.env
 .env.*
 !.env.example
 *.local.txt
+credenciales/

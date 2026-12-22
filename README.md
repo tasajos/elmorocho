@@ -75,3 +75,25 @@ Instalación inicial en el hosting (ya hecha):
    `DB_NAME` y `WEB_DIR=web`.
 4. `npm run desplegar`, y en el servidor, dentro de `~/elmorocho-app` y con el entorno de Node activado:
    `node scripts/crear-admin.js admin "Nombre"`. Para cargar los datos de ejemplo en una granja vacía: `npm run db:ejemplo`.
+
+## Roles y permisos
+
+En **Admin** está la matriz de roles y permisos: una columna por rol y una fila por permiso (cultivos, ganado,
+personal, calendario, registro, fotografías, categorías, usuarios y respaldo). Cada casilla se guarda al marcarla y
+vale al instante. El rol Administrador siempre puede todo y no se puede recortar; el administrador crea más roles
+con «Nuevo rol». La API comprueba el permiso en cada pedido (`PERMISO` en `api/src/granja.js`).
+
+## Categorías del registro
+
+El registro de sucesos y el calendario usan las mismas categorías. Cultivos, Ganado, Personal y General son del
+sistema; quien tenga el permiso «Categorías» agrega más desde **Registro → Categorías**, con nombre y color.
+
+## Fotografías en Google Drive
+
+Las fotos de animales, parcelas y personal se suben a la carpeta `elmorocho` de la unidad compartida, con la misma
+cuenta de servicio que chakuyweb y micueva. No son públicas: la API las sirve solo a quien tiene sesión. En
+`api/.env` hacen falta `GOOGLE_SERVICE_ACCOUNT_KEY_FILE` (el JSON va en `api/credenciales/`, fuera de git) y
+`GOOGLE_DRIVE_FOLDER_ID`. Sin esos datos el sistema funciona igual, pero sin los botones de subir foto. El respaldo
+.sql guarda solo la referencia a cada foto.
+
+Al actualizar una instalación anterior, `npm run db:init` aplica los cambios de la base (`api/src/migraciones.js`).

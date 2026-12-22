@@ -1,7 +1,9 @@
+import { urlFoto } from '../api.js'
 import { CULTIVOS, FOTO_LIBRE } from '../datos/catalogos.js'
 
 // Avatar con iniciales, coloreado según el puesto.
 export function Retrato({ persona }) {
+  if (persona.foto) return <img className="retrato" src={urlFoto(persona.foto)} alt="" loading="lazy" />
   const iniciales = persona.nombre.split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase()
   return <span className={`retrato r-${persona.rol}`} aria-hidden="true">{iniciales}</span>
 }

@@ -26,7 +26,7 @@ const PAGINAS = [
   ['calendario', 'Calendario', CalendarDays, Calendario],
   ['registro', 'Registro', NotebookPen, Registro],
 ]
-// Solo la ve el administrador. La API vuelve a comprobar el rol en cada pedido.
+// La ve quien gestiona usuarios o respaldos. La API vuelve a comprobar los permisos en cada pedido.
 const ADMIN = ['admin', 'Admin', ShieldCheck, Administracion]
 
 const paginaActual = (paginas) => {
@@ -57,9 +57,8 @@ export default function App() {
 }
 
 function Sitio() {
-  const { usuario } = useGranja()
-  const esAdmin = usuario.rol === 'admin'
-  const paginas = esAdmin ? [...PAGINAS, ADMIN] : PAGINAS
+  const { usuario, puede } = useGranja()
+  const paginas = puede('usuarios') || puede('respaldo') ? [...PAGINAS, ADMIN] : PAGINAS
   const [hash, setHash] = useState(location.hash)
   const [cuenta, setCuenta] = useState(false)
 
@@ -84,11 +83,13 @@ function Sitio() {
           ))}
         </nav>
         <div className="tope-fin">
-          <button type="button" className="yo" onClick={() => setCuenta(true)} title={`${usuario.nombre}: mi cuenta`} aria-label={`Mi cuenta: ${usuario.nombre}`}>{iniciales(usuario.nombre)}</button>
+          <button type="button" className="yo-boton" onClick={() => setCuenta(true)} title="Mi cuenta" aria-label={`Mi cuenta: ${usuario.nombre}, ${usuario.rolNombre}`}>
+            <span className="yo-datos"><strong>{usuario.nombre}</strong><small>{usuario.rolNombre}</small></span>
+            <span className="yo">{iniciales(usuario.nombre)}</span>
+          </button>
         </div>
       </header>
       <main key={pagina}><Contenido /></main>
-      <footer className="nota-pie">Las fotografías son de muestra (Unsplash) y se reemplazan por las de la granja.</footer>
       {cuenta && <Cuenta alCerrar={() => setCuenta(false)} />}
       <Aviso />
     </div>

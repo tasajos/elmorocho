@@ -16,9 +16,11 @@
     "test": "node --test --test-concurrency=1 test/*.test.js"
   },
   "dependencies": {
+    "@googleapis/drive": "^28.0.0",
     "dotenv": "^18.0.10",
     "express": "^4.22.3",
     "express-rate-limit": "^8.7.6",
+    "multer": "^2.5.0",
     "mysql2": "^3.27.0"
   }
 }

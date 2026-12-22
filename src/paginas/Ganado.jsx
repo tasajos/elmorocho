@@ -3,7 +3,7 @@ import { Plus, Search } from 'lucide-react'
 import { ESTADOS_VACA, fotoVaca, RAZAS, TIPOS_ANOTACION_VACA } from '../datos/catalogos.js'
 import { useGranja } from '../estado/GranjaContext.jsx'
 import { diasEntre, fechaCompleta, hoy } from '../estado/fechas.js'
-import { Campo, Encabezado, Filtros, leerFormulario, Panel } from '../componentes/Base.jsx'
+import { CambiarFoto, Campo, Encabezado, Filtros, leerFormulario, Panel } from '../componentes/Base.jsx'
 import { Foto } from '../componentes/Dibujos.jsx'
 
 const edad = (nacimiento) => {
@@ -22,7 +22,8 @@ const PISTAS = {
 }
 
 function Ficha({ vaca, alCerrar }) {
-  const { anotarVaca, cambiarEstadoVaca } = useGranja()
+  const { anotarVaca, cambiarEstadoVaca, puede } = useGranja()
+  const edita = puede('ganado')
   const [tipo, setTipo] = useState(vaca.estado === 'ordeno' ? 'ordeno' : 'peso')
   const tipos = Object.entries(TIPOS_ANOTACION_VACA).filter(([k]) => k !== 'ordeno' || vaca.estado === 'ordeno')
   const actual = tipos.some(([k]) => k === tipo) ? tipo : 'peso'
@@ -31,6 +32,7 @@ function Ficha({ vaca, alCerrar }) {
     <Panel titulo={vaca.nombre} alCerrar={alCerrar}>
       <div className="ficha-vaca">
         <Foto src={fotoVaca(vaca)} className="ficha-foto"><span className={`chip e-${vaca.estado}`}>{ESTADOS_VACA[vaca.estado]}</span></Foto>
+        <CambiarFoto tabla="vacas" id={vaca.id} tiene={Boolean(vaca.foto)} />
         <dl>
           <div><dt>Arete</dt><dd>{vaca.arete}</dd></div>
           <div><dt>Raza</dt><dd>{RAZAS[vaca.raza].nombre}</dd></div>
@@ -39,16 +41,18 @@ function Ficha({ vaca, alCerrar }) {
         </dl>
       </div>
       <Campo etiqueta="Estado">
-        <select id="va-estado" value={vaca.estado} onChange={(e) => cambiarEstadoVaca(vaca.id, e.target.value)}>
+        <select id="va-estado" value={vaca.estado} disabled={!edita} onChange={(e) => cambiarEstadoVaca(vaca.id, e.target.value)}>
           {Object.entries(ESTADOS_VACA).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
         </select>
       </Campo>
-      <h3>Anotar</h3>
-      <Filtros etiqueta="Tipo de anotación" opciones={tipos} valor={actual} alCambiar={setTipo} />
-      <form className="en-linea" onSubmit={(e) => { const form = e.currentTarget; anotarVaca(vaca.id, actual, leerFormulario(e).valor); form.reset() }}>
-        <Campo etiqueta={etiqueta}><input key={actual} id={`va-${actual}`} name="valor" required pattern={atributos.type ? undefined : '.*\\S.*'} {...atributos} /></Campo>
-        <button className="boton principal">Guardar</button>
-      </form>
+      {edita && <>
+        <h3>Anotar</h3>
+        <Filtros etiqueta="Tipo de anotación" opciones={tipos} valor={actual} alCambiar={setTipo} />
+        <form className="en-linea" onSubmit={(e) => { const form = e.currentTarget; anotarVaca(vaca.id, actual, leerFormulario(e).valor); form.reset() }}>
+          <Campo etiqueta={etiqueta}><input key={actual} id={`va-${actual}`} name="valor" required pattern={atributos.type ? undefined : '.*\\S.*'} {...atributos} /></Campo>
+          <button className="boton principal">Guardar</button>
+        </form>
+      </>}
       <h3>Historial</h3>
       <ol className="historial">
         {vaca.historial.slice(0, 40).map((h, i) => <li key={i}><strong>{TIPOS_ANOTACION_VACA[h.tipo]}</strong><time>{fechaCompleta(h.fecha)}</time><p>{h.detalle}</p></li>)}
@@ -88,7 +92,7 @@ function Alta({ alCerrar }) {
 }
 
 export default function Ganado() {
-  const { vacas } = useGranja()
+  const { vacas, puede } = useGranja()
   const [filtro, setFiltro] = useState('todas')
   const [busca, setBusca] = useState('')
   const [abierta, setAbierta] = useState(null)
@@ -100,7 +104,7 @@ export default function Ganado() {
   return (
     <div className="pagina">
       <Encabezado titulo="Ganado" detalle={`${vacas.length} animales. ${porOrdenar ? `Faltan ${porOrdenar} por ordeñar hoy.` : 'El ordeño de hoy está completo.'}`}>
-        <button type="button" className="boton principal" onClick={() => setAlta(true)}><Plus size={20} />Registrar animal</button>
+        {puede('ganado') && <button type="button" className="boton principal" onClick={() => setAlta(true)}><Plus size={20} />Registrar animal</button>}
       </Encabezado>
       <div className="herramientas">
         <label className="buscador"><Search size={20} aria-hidden="true" /><input id="buscar-vaca" type="search" placeholder="Buscar nombre o arete" aria-label="Buscar nombre o arete" value={busca} onChange={(e) => setBusca(e.target.value)} /></label>

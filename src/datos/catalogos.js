@@ -1,3 +1,5 @@
+import { urlFoto } from '../api.js'
+
 // Catálogos fijos. Las claves deben coincidir con api/src/catalogos.js.
 // `dias` es una duración orientativa: la fecha de cosecha siempre se puede ajustar.
 export const CULTIVOS = {
@@ -47,16 +49,11 @@ export const TIPOS_ANOTACION_VACA = {
   parto: 'Parto',
 }
 
-export const TIPOS = {
-  cultivo: 'Cultivos',
-  ganado: 'Ganado',
-  personal: 'Personal',
-  general: 'General',
-}
-
-export const ROLES_USUARIO = { admin: 'Administrador', operador: 'Operador' }
-
 export const FOTO_LIBRE = 'img/suelo.jpg'
 export const FOTO_TERNERA = 'img/ternera.jpg'
-export const FOTOS_TIPO = { cultivo: 'img/maiz.jpg', ganado: 'img/holstein.jpg', personal: 'img/equipo.jpg', general: 'img/establo.jpg' }
-export const fotoVaca = (v) => (v.estado === 'ternera' ? FOTO_TERNERA : RAZAS[v.raza].foto)
+// Si alguien subió una foto propia se usa esa; si no, la de muestra.
+export const fotoVaca = (v) => (v.foto ? urlFoto(v.foto) : v.estado === 'ternera' ? FOTO_TERNERA : RAZAS[v.raza].foto)
+export const fotoParcela = (p) => (p.foto ? urlFoto(p.foto) : p.cultivo ? CULTIVOS[p.cultivo].foto : FOTO_LIBRE)
+
+// Colores para elegir al crear una categoría.
+export const COLORES_AREA = ['#ffc42e', '#f0691a', '#2b74d0', '#0f3a78', '#dbe9fb', '#fde0cc', '#eadcbd', '#7fb069', '#c8553d', '#8a5a2b']

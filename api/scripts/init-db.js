@@ -6,6 +6,7 @@ const path = require('path');
 const mysql = require('mysql2/promise');
 const config = require('../src/config');
 const { cargarEjemplo } = require('./ejemplo');
+const { migrar } = require('../src/migraciones');
 
 async function iniciar(db, { ejemplo = false } = {}) {
   const { database, ...conexion } = db;
@@ -17,6 +18,7 @@ async function iniciar(db, { ejemplo = false } = {}) {
   const con = await mysql.createConnection({ ...db, charset: 'utf8mb4', dateStrings: true, multipleStatements: true });
   try {
     await con.query(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8'));
+    await migrar(con);
     if (ejemplo) return await cargarEjemplo(con);
   } finally {
     await con.end();

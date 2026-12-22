@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { KeyRound, LogOut, Save, ShieldCheck } from 'lucide-react'
 import { api } from '../api.js'
-import { ROLES_USUARIO } from '../datos/catalogos.js'
 import { useGranja } from '../estado/GranjaContext.jsx'
 import { Campo, leerFormulario, Panel } from '../componentes/Base.jsx'
 
@@ -31,7 +30,7 @@ function MisDatos() {
       <Campo etiqueta="Nombre completo"><input id="cu-nombre" name="nombre" defaultValue={usuario.nombre} required pattern=".*\S.*" maxLength="80" autoComplete="name" /></Campo>
       <dl>
         <div><dt>Usuario</dt><dd>{usuario.usuario}</dd></div>
-        <div><dt>Tipo</dt><dd>{ROLES_USUARIO[usuario.rol]}</dd></div>
+        <div><dt>Rol</dt><dd>{usuario.rolNombre}</dd></div>
       </dl>
       <Resultado estado={estado} />
       <button className="boton"><Save size={20} />Guardar nombre</button>
@@ -71,13 +70,13 @@ export default function Cuenta({ alCerrar }) {
   const { usuario, salir } = useGranja()
   return (
     <Panel titulo="Mi cuenta" alCerrar={alCerrar}>
-      <div className="ficha-persona"><span className="yo">{iniciales(usuario.nombre)}</span><div><strong>{usuario.nombre}</strong><p>{usuario.usuario}, {ROLES_USUARIO[usuario.rol]}</p></div></div>
+      <div className="ficha-persona"><span className="yo">{iniciales(usuario.nombre)}</span><div><strong>{usuario.nombre}</strong><p>{usuario.usuario}, {usuario.rolNombre}</p></div></div>
       <h3>Mis datos</h3>
       <MisDatos />
       <h3>Cambiar mi contraseña</h3>
       <MiClave />
       <div className="acciones pie-cuenta">
-        {usuario.rol === 'admin' && <a className="boton" href="#admin" onClick={alCerrar}><ShieldCheck size={20} />Ir a Administración</a>}
+        {(usuario.permisos.includes('usuarios') || usuario.permisos.includes('respaldo')) && <a className="boton" href="#admin" onClick={alCerrar}><ShieldCheck size={20} />Ir a Administración</a>}
         <button type="button" className="boton" onClick={salir}><LogOut size={20} />Cerrar sesión</button>
       </div>
     </Panel>

@@ -14,7 +14,7 @@ const saludo = () => {
 }
 
 export default function Inicio() {
-  const { eventos, personal, parcelas, vacas, regar } = useGranja()
+  const { eventos, personal, parcelas, vacas, regar, puede } = useGranja()
   const [nueva, setNueva] = useState(false)
   const dia = hoy()
   const tareas = eventos.filter((e) => e.fecha === dia).sort((a, b) => a.hora.localeCompare(b.hora))
@@ -36,7 +36,7 @@ export default function Inicio() {
         <Foto src="img/hero.jpg" alt="Campo de cultivo al atardecer" className="m-hero">
           <p className="fecha">{fechaLarga(dia)}</p>
           <h1>{saludo()}. {titular}</h1>
-          <button type="button" className="boton amarillo" onClick={() => setNueva(true)}><Plus size={20} />Nueva tarea</button>
+          {puede('calendario') && <button type="button" className="boton amarillo" onClick={() => setNueva(true)}><Plus size={20} />Nueva tarea</button>}
         </Foto>
 
         <GraficoLeche />
@@ -45,7 +45,7 @@ export default function Inicio() {
           <section className="ficha m-alerta">
             <span className="chip"><Droplets size={16} />Riego atrasado</span>
             <p>{seca.nombre} lleva {diasEntre(seca.riego, dia)} días sin agua</p>
-            <button type="button" className="boton blanco" onClick={() => regar(seca.id)}>Ya se regó</button>
+            {puede('cultivos') ? <button type="button" className="boton blanco" onClick={() => regar(seca.id)}>Ya se regó</button> : <a className="boton blanco" href="#cultivos">Ver cultivos</a>}
           </section>
         ) : enferma ? (
           <section className="ficha m-alerta">

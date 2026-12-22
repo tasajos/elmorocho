@@ -1,9 +1,8 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react'
-import { TIPOS } from '../datos/catalogos.js'
 import { useGranja } from '../estado/GranjaContext.jsx'
 import { aFecha, aTexto, diaSemana, fechaLarga, hoy, lunesDe, mesYAnio, sumarDias } from '../estado/fechas.js'
-import { Encabezado, Filtros, Tarea } from '../componentes/Base.jsx'
+import { Encabezado, estiloArea, Filtros, Tarea } from '../componentes/Base.jsx'
 import FormularioEvento from '../componentes/FormularioEvento.jsx'
 
 const moverMes = (t, n) => {
@@ -12,7 +11,8 @@ const moverMes = (t, n) => {
 }
 
 export default function Calendario() {
-  const { eventos, eliminarEvento } = useGranja()
+  const { eventos, eliminarEvento, areas, area, puede } = useGranja()
+  const edita = puede('calendario')
   const [mes, setMes] = useState(moverMes(hoy(), 0))
   const [dia, setDia] = useState(hoy())
   const [tipo, setTipo] = useState('todo')
@@ -29,7 +29,7 @@ export default function Calendario() {
   return (
     <div className="pagina">
       <Encabezado titulo="Calendario" detalle="Siembras, cosechas, ganado y equipo en un solo lugar.">
-        <button type="button" className="boton principal" onClick={() => setNueva(true)}><Plus size={20} />Nueva tarea</button>
+        {edita && <button type="button" className="boton principal" onClick={() => setNueva(true)}><Plus size={20} />Nueva tarea</button>}
       </Encabezado>
       <div className="herramientas">
         <div className="mes">
@@ -38,7 +38,7 @@ export default function Calendario() {
           <button type="button" className="redondo" onClick={() => cambiarMes(1)} aria-label="Mes siguiente"><ChevronRight /></button>
           <button type="button" className="boton" onClick={() => { setMes(moverMes(hoy(), 0)); setDia(hoy()) }}>Hoy</button>
         </div>
-        <Filtros etiqueta="Área" valor={tipo} alCambiar={setTipo} opciones={[['todo', 'Todo'], ...Object.entries(TIPOS)]} />
+        <Filtros etiqueta="Categoría" valor={tipo} alCambiar={setTipo} opciones={[['todo', 'Todo'], ...areas.map((a) => [a.id, a.nombre])]} />
       </div>
       <div className="calendario">
         <div className="cuadricula">
@@ -50,7 +50,7 @@ export default function Calendario() {
                 aria-label={`${fechaLarga(d)}, ${lista.length} tareas`}
                 className={`dia ${d.slice(0, 7) !== mes.slice(0, 7) ? 'fuera' : ''}`} onClick={() => setDia(d)}>
                 <b>{Number(d.slice(8))}</b>
-                {lista.slice(0, 2).map((e) => <span key={e.id} className={`ficha-evento t-${e.tipo} ${e.hecho ? 'hecho' : ''}`}>{e.titulo}</span>)}
+                {lista.slice(0, 2).map((e) => <span key={e.id} className={`ficha-evento t-${e.tipo} ${e.hecho ? 'hecho' : ''}`} style={estiloArea(area(e.tipo))}>{e.titulo}</span>)}
                 {lista.length > 2 && <small>{lista.length - 2} más</small>}
               </button>
             )
@@ -59,7 +59,7 @@ export default function Calendario() {
         <section className="bloque del-dia">
           <h2>{fechaLarga(dia)}</h2>
           {delDia.length ? <ul className="lista">{delDia.map((e) => <Tarea key={e.id} evento={e} alEliminar={eliminarEvento} />)}</ul> : <p className="vacio">Nada programado este día.</p>}
-          <button type="button" className="boton" onClick={() => setNueva(true)}><Plus size={20} />Agregar este día</button>
+          {edita && <button type="button" className="boton" onClick={() => setNueva(true)}><Plus size={20} />Agregar este día</button>}
         </section>
       </div>
       {nueva && <FormularioEvento fecha={dia} alCerrar={() => setNueva(false)} />}

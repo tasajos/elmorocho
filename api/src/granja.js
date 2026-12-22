@@ -5,17 +5,28 @@ const { transaccion } = require('./db');
 const C = require('./catalogos');
 const { HttpError, mal, hoy, ahora, sumarDias, numero, texto, opcion, fecha, hora, cantidad } = require('./util');
 
-const TABLAS = new Set(['personal', 'asistencia', 'parcelas', 'cosechas', 'vacas', 'anotaciones_vaca', 'eventos', 'registro']);
+const TABLAS = new Set(['areas', 'personal', 'asistencia', 'parcelas', 'cosechas', 'vacas', 'anotaciones_vaca', 'eventos', 'registro']);
 const nuevoId = () => crypto.randomBytes(12).toString('hex');
 const MINUTOS_DESHACER = 10;
+
+// Permiso que pide cada acción (las filas de la matriz están en catalogos.js).
+const PERMISO = {
+  'tarea-agregar': 'calendario', 'tarea-marcar': 'calendario', 'tarea-eliminar': 'calendario',
+  'parcela-agregar': 'cultivos', sembrar: 'cultivos', regar: 'cultivos', cosechar: 'cultivos',
+  'vaca-agregar': 'ganado', 'vaca-estado': 'ganado', 'vaca-anotar': 'ganado',
+  'persona-agregar': 'personal', asistencia: 'personal',
+  anotar: 'registro',
+  'area-agregar': 'areas', 'area-editar': 'areas', 'area-eliminar': 'areas',
+};
 
 async function leerEstado(con) {
   const dia = hoy();
   const q = async (sql, p = []) => (await con.query(sql, p))[0];
-  const personal = await q(`SELECT p.id, p.nombre, p.rol, p.telefono, p.ingreso, a.estado AS asistencia
+  const areas = await q('SELECT id, nombre, color, fija FROM areas ORDER BY fija DESC, creado, id');
+  const personal = await q(`SELECT p.id, p.nombre, p.rol, p.telefono, p.ingreso, p.foto_id AS foto, a.estado AS asistencia
     FROM personal p LEFT JOIN asistencia a ON a.persona_id = p.id AND a.fecha = ? ORDER BY p.creado, p.id`, [dia]);
-  const parcelas = await q('SELECT id, nombre, ha, cultivo, siembra, cosecha, riego, responsable FROM parcelas ORDER BY creado, id');
-  const vacas = await q('SELECT id, arete, nombre, raza, estado, nacimiento, peso FROM vacas ORDER BY creado DESC, id');
+  const parcelas = await q('SELECT id, nombre, ha, cultivo, siembra, cosecha, riego, responsable, foto_id AS foto FROM parcelas ORDER BY creado, id');
+  const vacas = await q('SELECT id, arete, nombre, raza, estado, nacimiento, peso, foto_id AS foto FROM vacas ORDER BY creado DESC, id');
   // Los ordeños se acumulan rápido: de ellos solo viajan los últimos 60 días.
   const notas = await q(`SELECT vaca_id, fecha, tipo, detalle, litros FROM anotaciones_vaca
     WHERE tipo <> 'ordeno' OR fecha >= ? ORDER BY fecha DESC, creado DESC, id`, [sumarDias(dia, -60)]);
@@ -34,6 +45,7 @@ async function leerEstado(con) {
   }
   return {
     dia,
+    areas: areas.map((a) => ({ ...a, fija: Boolean(a.fija) })),
     personal,
     parcelas: parcelas.map((p) => ({ ...p, ha: Number(p.ha) })),
     vacas: [...porVaca.values()],
@@ -83,6 +95,10 @@ class Accion {
     return this.insertar('registro', { fecha: hoy(), hora: ahora(), tipo, texto: t, usuario_id: this.usuario.id });
   }
 
+  async area(id) {
+    return (await this.buscar('areas', id, 'Esa área ya no existe. Elige otra.')).id;
+  }
+
   // El responsable es opcional: vacío = sin asignar.
   async responsable(id) {
     if (id === undefined || id === null || id === '') return null;
@@ -91,12 +107,14 @@ class Accion {
 }
 
 // Cada acción recibe (a: Accion, d: datos del cuerpo) y devuelve el mensaje para la pantalla.
+const color = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : mal('El color no es válido.'));
+
 const ACCIONES = {
   async 'tarea-agregar'(a, d) {
     const r = await a.responsable(d.responsable);
     await a.insertar('eventos', {
       titulo: texto(d.titulo, 'el título', 160), fecha: fecha(d.fecha, 'El día'), hora: hora(d.hora),
-      tipo: opcion(d.tipo, C.TIPOS, 'El área'), responsable: r, hecho: 0,
+      tipo: await a.area(d.tipo), responsable: r, hecho: 0,
     });
     return 'Agregado al calendario';
   },
@@ -221,13 +239,34 @@ const ACCIONES = {
   },
 
   async anotar(a, d) {
-    await a.anotar(opcion(d.tipo, C.TIPOS, 'El área'), texto(d.texto, 'el texto', 1000));
+    await a.anotar(await a.area(d.tipo), texto(d.texto, 'el texto', 1000));
     return 'Anotado en el registro';
+  },
+
+  async 'area-agregar'(a, d) {
+    const nombre = texto(d.nombre, 'el nombre', 40);
+    await a.insertar('areas', { id: `area-${nuevoId().slice(0, 12)}`, nombre, color: color(d.color), fija: 0 });
+    return `Área ${nombre} creada`;
+  },
+  async 'area-editar'(a, d) {
+    const area = await a.buscar('areas', d.id, 'Esa área ya no existe.');
+    const nombre = texto(d.nombre, 'el nombre', 40);
+    await a.editar('areas', area, { nombre, color: color(d.color) });
+    return `Área ${nombre} guardada`;
+  },
+  async 'area-eliminar'(a, d) {
+    const area = await a.buscar('areas', d.id, 'Esa área ya no existe.');
+    if (area.fija) throw new HttpError(409, `${area.nombre} es un área del sistema y no se puede eliminar.`);
+    const [[{ usos }]] = await a.con.query('SELECT (SELECT COUNT(*) FROM eventos WHERE tipo = ?) + (SELECT COUNT(*) FROM registro WHERE tipo = ?) AS usos', [area.id, area.id]);
+    if (usos) throw new HttpError(409, `${area.nombre} tiene ${usos} ${usos === 1 ? 'tarea o anotación' : 'tareas o anotaciones'}. No se puede eliminar.`);
+    await a.borrar('areas', area);
+    return `Área ${area.nombre} eliminada`;
   },
 };
 
 async function ejecutar(pool, usuario, nombre, datos) {
   if (!Object.hasOwn(ACCIONES, nombre)) throw new HttpError(404, 'Acción desconocida.');
+  if (!usuario.permisos.includes(PERMISO[nombre])) throw new HttpError(403, 'Tu rol no tiene permiso para hacer esto. Pídeselo al administrador.');
   return transaccion(pool, async (con) => {
     const a = new Accion(con, usuario);
     const mensaje = await ACCIONES[nombre](a, datos);
@@ -266,4 +305,4 @@ async function deshacer(pool, usuario, id) {
   });
 }
 
-module.exports = { leerEstado, ejecutar, deshacer };
+module.exports = { leerEstado, ejecutar, deshacer, nuevoId, PERMISO };

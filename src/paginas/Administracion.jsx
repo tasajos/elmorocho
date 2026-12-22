@@ -1,14 +1,11 @@
 import { useEffect, useState } from 'react'
-import { DatabaseBackup, Download, KeyRound, Pencil, UserPlus } from 'lucide-react'
+import { Check, DatabaseBackup, Download, KeyRound, Pencil, Plus, Trash2, UserPlus } from 'lucide-react'
 import { api } from '../api.js'
-import { ROLES_USUARIO } from '../datos/catalogos.js'
 import { useGranja } from '../estado/GranjaContext.jsx'
 import { Campo, Encabezado, leerFormulario, Panel } from '../componentes/Base.jsx'
 import { CLAVE, iniciales, Resultado } from './Cuenta.jsx'
 
-const opcionesRol = Object.entries(ROLES_USUARIO).map(([k, n]) => <option key={k} value={k}>{n}</option>)
-
-function NuevoUsuario({ alCerrar, alCrear }) {
+function NuevoUsuario({ alCerrar, alCrear, opcionesRol }) {
   const [error, setError] = useState('')
   const crear = async (e) => {
     const d = leerFormulario(e)
@@ -64,8 +61,12 @@ function EditarUsuario({ usuario, alCerrar, alGuardar }) {
   )
 }
 
-function Usuarios() {
+function Usuarios({ roles }) {
   const { usuario: yo } = useGranja()
+  const soyAdmin = yo.rol === 'admin'
+  const nombreRol = (id) => roles.find((r) => r.id === id)?.nombre || id
+  // Solo un administrador puede dar el rol de administrador.
+  const opcionesRol = roles.filter((r) => soyAdmin || r.id !== 'admin').map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)
   const [lista, setLista] = useState(null)
   const [estado, setEstado] = useState(null)
   const [panel, setPanel] = useState(null)
@@ -97,9 +98,9 @@ function Usuarios() {
             <li key={u.id} className={u.activo ? '' : 'inactivo'}>
               <span className="yo" aria-hidden="true">{iniciales(u.nombre)}</span>
               <div className="quien"><strong>{u.nombre}</strong><small>{u.usuario}{soyYo ? ' (tú)' : ''}{u.activo ? '' : ', sin acceso'}</small></div>
-              {soyYo ? <span className="chip rol">{ROLES_USUARIO[u.rol]}</span> : (
+              {soyYo || (u.rol === 'admin' && !soyAdmin) ? <span className="chip rol">{nombreRol(u.rol)}</span> : (
                 <>
-                  <select aria-label={`Rol de ${u.nombre}`} value={u.rol} onChange={(e) => cambiar(u, { rol: e.target.value }, `${u.nombre} ahora es ${ROLES_USUARIO[e.target.value].toLowerCase()}.`)}>{opcionesRol}</select>
+                  <select aria-label={`Rol de ${u.nombre}`} value={u.rol} onChange={(e) => cambiar(u, { rol: e.target.value }, `${u.nombre} ahora tiene el rol ${nombreRol(e.target.value)}.`)}>{opcionesRol}</select>
                   <div className="acciones">
                     <button type="button" className="boton chico" onClick={() => setPanel(u.id)}><Pencil size={16} />Editar</button>
                     <button type="button" className="boton chico" onClick={() => cambiar(u, { activo: !u.activo }, u.activo ? `${u.nombre} ya no puede entrar.` : `${u.nombre} puede entrar de nuevo.`)}>{u.activo ? 'Quitar acceso' : 'Dar acceso'}</button>
@@ -110,9 +111,95 @@ function Usuarios() {
           )
         })}
       </ul>
-      <p className="nota">El administrador gestiona usuarios y respaldos. El operador anota siembras, ganado, asistencia, tareas y registro. Tu propio usuario se cambia desde «Mi cuenta».</p>
-      {panel === 'nuevo' && <NuevoUsuario alCerrar={() => setPanel(null)} alCrear={recibir} />}
+      <p className="nota">Lo que puede hacer cada rol se define en la matriz de roles y permisos. Tu propio usuario se cambia desde «Mi cuenta».</p>
+      {panel === 'nuevo' && <NuevoUsuario alCerrar={() => setPanel(null)} alCrear={recibir} opcionesRol={opcionesRol} />}
       {editado && <EditarUsuario usuario={editado} alCerrar={() => setPanel(null)} alGuardar={recibir} />}
+    </section>
+  )
+}
+
+// Matriz de roles y permisos: una columna por rol, una fila por permiso. Cada casilla se guarda al marcarla.
+function Matriz({ matriz, alCambiar }) {
+  const [estado, setEstado] = useState(null)
+  const [panel, setPanel] = useState(null)
+  const enviar = async (ruta, datos, ok) => {
+    try {
+      alCambiar(await api.post(ruta, datos))
+      setEstado({ ok })
+      return true
+    } catch (err) {
+      setEstado({ error: err.message })
+      return false
+    }
+  }
+  const alternar = (rol, permiso) => {
+    const permisos = rol.permisos.includes(permiso.id) ? rol.permisos.filter((p) => p !== permiso.id) : [...rol.permisos, permiso.id]
+    enviar(`/roles/${rol.id}`, { permisos }, `${rol.nombre}: ${permisos.includes(permiso.id) ? 'ahora puede' : 'ya no puede'} «${permiso.nombre.split(':')[0]}».`)
+  }
+  const editado = matriz.roles.find((r) => r.id === panel)
+  return (
+    <section className="bloque matriz">
+      <div className="bloque-titulo">
+        <div><h2>Roles y permisos</h2><small>Marca lo que puede hacer cada rol. Se guarda al instante.</small></div>
+        <button type="button" className="boton principal" onClick={() => setPanel('nuevo')}><Plus size={20} />Nuevo rol</button>
+      </div>
+      <Resultado estado={estado} />
+      <div className="matriz-tabla">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Permiso</th>
+              {matriz.roles.map((r) => (
+                <th key={r.id} scope="col">
+                  <strong>{r.nombre}</strong><small>{r.usuarios} {r.usuarios === 1 ? 'usuario' : 'usuarios'}</small>
+                  {!r.fijo && <button type="button" className="boton chico" onClick={() => setPanel(r.id)} aria-label={`Editar el rol ${r.nombre}`}><Pencil size={14} />Editar</button>}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {matriz.permisos.map((p) => {
+              const [nombre, detalle] = p.nombre.split(': ')
+              return (
+                <tr key={p.id}>
+                  <th scope="row"><strong>{nombre}</strong><small>{detalle}</small></th>
+                  {matriz.roles.map((r) => (
+                    <td key={r.id}>
+                      <label className="casilla">
+                        <input type="checkbox" checked={r.permisos.includes(p.id)} disabled={r.id === 'admin'} onChange={() => alternar(r, p)} aria-label={`${r.nombre}: ${nombre}`} />
+                        <span><Check size={18} aria-hidden="true" /></span>
+                      </label>
+                    </td>
+                  ))}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="nota">Todos los usuarios pueden ver la información de la granja. El administrador siempre puede todo, y solo un administrador cambia esta matriz o nombra a otro administrador.</p>
+      {panel === 'nuevo' && (
+        <Panel titulo="Nuevo rol" alCerrar={() => setPanel(null)}>
+          <form onSubmit={async (e) => { const { nombre } = leerFormulario(e); if (await enviar('/roles', { nombre, permisos: [] }, `Rol ${nombre} creado. Marca en la matriz lo que puede hacer.`)) setPanel(null) }}>
+            <Campo etiqueta="Nombre del rol"><input id="rol-nombre" name="nombre" required pattern=".*\S.*" maxLength="40" placeholder="Ej.: Veterinario, Capataz" /></Campo>
+            <p className="nota">Empieza sin permisos: después marcas en la matriz lo que puede hacer.</p>
+            <Resultado estado={estado?.error ? estado : null} />
+            <button className="boton principal"><Plus size={20} />Crear rol</button>
+          </form>
+        </Panel>
+      )}
+      {editado && (
+        <Panel titulo={`Rol ${editado.nombre}`} alCerrar={() => setPanel(null)}>
+          <form onSubmit={async (e) => { const { nombre } = leerFormulario(e); if (await enviar(`/roles/${editado.id}`, { nombre }, 'Nombre del rol guardado.')) setPanel(null) }}>
+            <Campo etiqueta="Nombre del rol"><input id="rol-nombre" name="nombre" defaultValue={editado.nombre} required pattern=".*\S.*" maxLength="40" /></Campo>
+            <Resultado estado={estado?.error ? estado : null} />
+            <button className="boton principal">Guardar</button>
+          </form>
+          <h3>Eliminar</h3>
+          {editado.usuarios ? <p className="nota">Tiene {editado.usuarios} {editado.usuarios === 1 ? 'usuario' : 'usuarios'}. Cámbiales el rol antes de eliminarlo.</p>
+            : <button type="button" className="boton" onClick={async () => { if (await enviar(`/roles/${editado.id}/eliminar`, {}, `Rol ${editado.nombre} eliminado.`)) setPanel(null) }}><Trash2 size={20} />Eliminar este rol</button>}
+        </Panel>
+      )}
     </section>
   )
 }
@@ -143,19 +230,28 @@ function Respaldo() {
     <section className="bloque respaldo">
       <span className="marca-tipo t-ganado"><DatabaseBackup size={18} aria-hidden="true" /></span>
       <h2>Respaldo de la información</h2>
-      <p>Descarga una copia completa: {personal.length} personas, {parcelas.length} parcelas, {vacas.length} animales, cosechas, calendario, registro y usuarios.</p>
+      <p>Descarga una copia completa: {personal.length} personas, {parcelas.length} parcelas, {vacas.length} animales, cosechas, calendario, registro, categorías, usuarios y roles.</p>
       <button type="button" className="boton principal" onClick={descargar} disabled={bajando}><Download size={20} />{bajando ? 'Preparando…' : 'Descargar respaldo'}</button>
       <Resultado estado={estado} />
-      <p className="nota">Es un archivo .sql que se puede importar en MySQL para recuperar todo. Incluye las contraseñas cifradas de los usuarios: guárdalo en un lugar seguro y no lo compartas.</p>
+      <p className="nota">Es un archivo .sql que se puede importar en MySQL para recuperar todo. Incluye las contraseñas cifradas de los usuarios: guárdalo en un lugar seguro y no lo compartas. Las fotografías no van en el archivo: están en Google Drive.</p>
     </section>
   )
 }
 
 export default function Administracion() {
+  const { usuario, puede } = useGranja()
+  const [matriz, setMatriz] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => { if (puede('usuarios')) api.get('/roles').then(setMatriz, (e) => setError(e.message)) }, [])
   return (
     <div className="pagina">
-      <Encabezado titulo="Administración" detalle="Usuarios, roles y respaldo de la información." />
-      <div className="admin"><Usuarios /><Respaldo /></div>
+      <Encabezado titulo="Administración" detalle="Usuarios, roles y permisos, y respaldo de la información." />
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="admin">
+        {puede('usuarios') && matriz && <Usuarios roles={matriz.roles} />}
+        {puede('respaldo') && <Respaldo />}
+        {usuario.rol === 'admin' && matriz && <Matriz matriz={matriz} alCambiar={setMatriz} />}
+      </div>
     </div>
   )
 }

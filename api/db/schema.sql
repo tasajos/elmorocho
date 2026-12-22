@@ -1,11 +1,27 @@
+CREATE TABLE IF NOT EXISTS roles (
+  id VARCHAR(40) PRIMARY KEY,
+  nombre VARCHAR(40) NOT NULL UNIQUE,
+  fijo TINYINT(1) NOT NULL DEFAULT 0,
+  creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Matriz de permisos: qué puede hacer cada rol. El rol admin siempre puede todo.
+CREATE TABLE IF NOT EXISTS rol_permisos (
+  rol_id VARCHAR(40) NOT NULL,
+  permiso VARCHAR(40) NOT NULL,
+  PRIMARY KEY (rol_id, permiso),
+  FOREIGN KEY (rol_id) REFERENCES roles(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS usuarios (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   usuario VARCHAR(40) NOT NULL UNIQUE,
   nombre VARCHAR(80) NOT NULL,
-  rol ENUM('admin','operador') NOT NULL DEFAULT 'operador',
+  rol VARCHAR(40) NOT NULL DEFAULT 'operador',
   clave VARCHAR(255) NOT NULL,
   activo TINYINT(1) NOT NULL DEFAULT 1,
-  creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT usuarios_rol FOREIGN KEY (rol) REFERENCES roles(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS sesiones (
@@ -15,13 +31,35 @@ CREATE TABLE IF NOT EXISTS sesiones (
   FOREIGN KEY (usuario_id) REFERENCES usuarios(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Áreas del calendario y del registro. Las cuatro fijas las usa el sistema; el resto las crea el administrador.
+CREATE TABLE IF NOT EXISTS areas (
+  id VARCHAR(40) PRIMARY KEY,
+  nombre VARCHAR(40) NOT NULL UNIQUE,
+  color CHAR(7) NOT NULL,
+  fija TINYINT(1) NOT NULL DEFAULT 0,
+  creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Fotografías subidas. El archivo vive en Google Drive (drive_id); aquí solo queda la referencia.
+CREATE TABLE IF NOT EXISTS fotos (
+  id VARCHAR(40) PRIMARY KEY,
+  drive_id VARCHAR(120) NOT NULL,
+  mime VARCHAR(40) NOT NULL,
+  tamano INT UNSIGNED NOT NULL,
+  usuario_id INT UNSIGNED NULL,
+  creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS personal (
   id VARCHAR(40) PRIMARY KEY,
   nombre VARCHAR(80) NOT NULL,
   rol VARCHAR(20) NOT NULL,
   telefono VARCHAR(40) NOT NULL,
   ingreso DATE NOT NULL,
-  creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  foto_id VARCHAR(40) NULL,
+  creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT personal_foto FOREIGN KEY (foto_id) REFERENCES fotos(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS asistencia (
@@ -42,8 +80,10 @@ CREATE TABLE IF NOT EXISTS parcelas (
   cosecha DATE NULL,
   riego DATE NULL,
   responsable VARCHAR(40) NULL,
+  foto_id VARCHAR(40) NULL,
   creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  FOREIGN KEY (responsable) REFERENCES personal(id)
+  FOREIGN KEY (responsable) REFERENCES personal(id),
+  CONSTRAINT parcelas_foto FOREIGN KEY (foto_id) REFERENCES fotos(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS cosechas (
@@ -64,7 +104,9 @@ CREATE TABLE IF NOT EXISTS vacas (
   estado VARCHAR(20) NOT NULL,
   nacimiento DATE NOT NULL,
   peso DECIMAL(7,1) NOT NULL,
-  creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  foto_id VARCHAR(40) NULL,
+  creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  CONSTRAINT vacas_foto FOREIGN KEY (foto_id) REFERENCES fotos(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Historial de cada animal. Los ordeños guardan además los litros: de ahí sale la producción.

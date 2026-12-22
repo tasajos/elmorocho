@@ -1,7 +1,6 @@
-import { TIPOS } from '../datos/catalogos.js'
 import { useGranja } from '../estado/GranjaContext.jsx'
 import { hoy } from '../estado/fechas.js'
-import { Campo, leerFormulario, Panel, SelectorPersona } from './Base.jsx'
+import { Campo, leerFormulario, Panel, SelectorArea, SelectorPersona } from './Base.jsx'
 
 export default function FormularioEvento({ fecha = hoy(), responsable, alCerrar }) {
   const { agregarEvento } = useGranja()
@@ -13,9 +12,7 @@ export default function FormularioEvento({ fecha = hoy(), responsable, alCerrar 
           <Campo etiqueta="Día"><input id="ev-fecha" type="date" name="fecha" defaultValue={fecha} required /></Campo>
           <Campo etiqueta="Hora"><input id="ev-hora" type="time" name="hora" defaultValue="08:00" required /></Campo>
         </div>
-        <Campo etiqueta="Área">
-          <select id="ev-tipo" name="tipo" defaultValue="general">{Object.entries(TIPOS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
-        </Campo>
+        <Campo etiqueta="Categoría"><SelectorArea id="ev-tipo" /></Campo>
         <Campo etiqueta="Responsable"><SelectorPersona id="ev-resp" defaultValue={responsable} /></Campo>
         <button className="boton principal">Agregar tarea</button>
       </form>

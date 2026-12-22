@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { api } from '../api.js'
+import { api, prepararFoto } from '../api.js'
 
 const Contexto = createContext(null)
 
@@ -16,7 +16,7 @@ export function ProveedorGranja({ children }) {
     const n = ++turno.current
     try {
       const r = await api.get('/granja')
-      if (n === turno.current) setEstado({ fase: 'listo', usuario: r.usuario, granja: r.granja })
+      if (n === turno.current) setEstado({ fase: 'listo', usuario: r.usuario, fotosActivas: r.fotosActivas, granja: r.granja })
     } catch (e) {
       if (e.status === 401) setEstado({ fase: 'acceso' })
       else if (!callado) setEstado({ fase: 'error', mensaje: e.message })
@@ -35,10 +35,10 @@ export function ProveedorGranja({ children }) {
     return () => { clearInterval(reloj); document.removeEventListener('visibilitychange', refrescar) }
   }, [listo, cargar])
 
-  const enviar = useCallback(async (ruta, datos) => {
+  const enviar = useCallback(async (ruta, datos, pedir = api.post) => {
     const n = ++turno.current
     try {
-      const r = await api.post(ruta, datos)
+      const r = await pedir(ruta, datos)
       if (n === turno.current) setEstado((e) => (e.fase === 'listo' ? { ...e, granja: r.granja } : e))
       setAviso({ id: Date.now(), mensaje: r.mensaje, deshacer: r.cambio ? () => enviar(`/deshacer/${r.cambio}`) : null })
       return true
@@ -46,7 +46,8 @@ export function ProveedorGranja({ children }) {
       if (e.status === 401) setEstado({ fase: 'acceso' })
       else {
         setAviso({ id: Date.now(), mensaje: e.message, error: true })
-        if (e.status === 404 || e.status === 409) cargar(true)
+        // Otra persona cambió algo, o el administrador cambió los permisos: se trae lo último.
+        if ([403, 404, 409].includes(e.status)) cargar(true)
       }
       return false
     }
@@ -63,13 +64,16 @@ export function ProveedorGranja({ children }) {
       },
     }
     if (estado.fase !== 'listo') return base
-    const { granja, usuario } = estado
+    const { granja, usuario, fotosActivas } = estado
     const accion = (nombre, datos) => enviar(`/acciones/${nombre}`, datos)
 
     return {
       ...base,
       ...granja,
       usuario,
+      fotosActivas,
+      puede: (permiso) => usuario.permisos.includes(permiso),
+      area: (id) => granja.areas.find((a) => a.id === id),
       persona: (id) => granja.personal.find((p) => p.id === id),
       aviso,
       cerrarAviso: () => setAviso(null),
@@ -100,6 +104,22 @@ export function ProveedorGranja({ children }) {
       marcarAsistencia: (id, asistencia) => accion('asistencia', { id, asistencia }),
 
       anotar: (tipo, texto) => accion('anotar', { tipo, texto }),
+
+      agregarArea: (area) => accion('area-agregar', area),
+      editarArea: (area) => accion('area-editar', area),
+      eliminarArea: (id) => accion('area-eliminar', { id }),
+
+      async subirFoto(tabla, id, archivo) {
+        let foto
+        try {
+          foto = await prepararFoto(archivo)
+        } catch (e) {
+          setAviso({ id: Date.now(), mensaje: e.message, error: true })
+          return false
+        }
+        return enviar(`/fotos/${tabla}/${id}`, foto, api.subirFoto)
+      },
+      quitarFoto: (tabla, id) => enviar(`/fotos/${tabla}/${id}/quitar`),
     }
   }, [estado, aviso, enviar, cargar])
 

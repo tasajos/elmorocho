@@ -6,7 +6,7 @@ const mysql = require('mysql2');
 const { hoy, ahora } = require('./util');
 
 // En orden de dependencias. No se incluyen las sesiones abiertas ni el historial de «Deshacer».
-const TABLAS = ['usuarios', 'personal', 'asistencia', 'parcelas', 'cosechas', 'vacas', 'anotaciones_vaca', 'eventos', 'registro'];
+const TABLAS = ['roles', 'rol_permisos', 'usuarios', 'areas', 'fotos', 'personal', 'asistencia', 'parcelas', 'cosechas', 'vacas', 'anotaciones_vaca', 'eventos', 'registro'];
 const POR_TANDA = 200;
 
 const nombreArchivo = () => `elmorocho-respaldo-${hoy()}-${ahora().replace(':', '')}.sql`;
@@ -18,6 +18,7 @@ async function escribirRespaldo(pool, salida, autor) {
     await con.query('START TRANSACTION WITH CONSISTENT SNAPSHOT');
     salida.write(`-- Respaldo de Granja El Morocho\n-- Fecha: ${hoy()} ${ahora()} (hora de Bolivia). Generado por: ${autor.replace(/[\r\n]/g, ' ')}\n`);
     salida.write('-- Contiene los usuarios con sus contraseñas cifradas: guárdalo en un lugar seguro.\n');
+    salida.write('-- Las fotografías están en Google Drive: aquí solo va la referencia a cada una.\n');
     salida.write('-- Para restaurar: impórtalo en una base de datos vacía.\n\nSET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\n\n');
     salida.write(`${fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8').trim()}\n`);
     for (const tabla of TABLAS) {

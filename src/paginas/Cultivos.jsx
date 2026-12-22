@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Droplets, Plus, Sprout, Wheat } from 'lucide-react'
-import { CULTIVOS, FOTO_LIBRE } from '../datos/catalogos.js'
+import { CULTIVOS, fotoParcela } from '../datos/catalogos.js'
 import { useGranja } from '../estado/GranjaContext.jsx'
 import { diasEntre, fechaCompleta, hoy, relativa, sumarDias } from '../estado/fechas.js'
-import { Campo, Encabezado, leerFormulario, Panel, SelectorPersona } from '../componentes/Base.jsx'
+import { CambiarFoto, Campo, Encabezado, leerFormulario, Panel, SelectorPersona } from '../componentes/Base.jsx'
 import { Foto, IconoCultivo } from '../componentes/Dibujos.jsx'
 
 const etapa = (a) => (a >= 1 ? 'Lista para cosechar' : a > 0.75 ? 'Madurando' : a > 0.35 ? 'Creciendo' : 'Brotando')
@@ -72,7 +72,8 @@ function FormularioParcela({ alCerrar }) {
 }
 
 export default function Cultivos() {
-  const { parcelas, persona, regar } = useGranja()
+  const { parcelas, persona, regar, puede } = useGranja()
+  const edita = puede('cultivos')
   const [elegida, setElegida] = useState(null)
   const [panel, setPanel] = useState(null)
   const p = parcelas.find((x) => x.id === elegida) ?? parcelas.find((x) => x.cultivo) ?? parcelas[0]
@@ -85,17 +86,17 @@ export default function Cultivos() {
   return (
     <div className="pagina">
       <Encabezado titulo="Cultivos" detalle={`${ha(sembradas)} de ${ha(total)} hectáreas sembradas. Toca una parcela para verla.`}>
-        <button type="button" className="boton" onClick={() => setPanel('parcela')}><Plus size={20} />Nueva parcela</button>
-        {p && <button type="button" className="boton principal" onClick={() => setPanel('sembrar')}><Sprout size={20} />Sembrar</button>}
+        {edita && <button type="button" className="boton" onClick={() => setPanel('parcela')}><Plus size={20} />Nueva parcela</button>}
+        {p && edita && <button type="button" className="boton principal" onClick={() => setPanel('sembrar')}><Sprout size={20} />Sembrar</button>}
       </Encabezado>
-      {!p && <p className="vacio">Todavía no hay parcelas. Agrega la primera con «Nueva parcela».</p>}
+      {!p && <p className="vacio">Todavía no hay parcelas.{edita && ' Agrega la primera con «Nueva parcela».'}</p>}
       {p && <div className="cultivos">
         <div className="parcelas">
           {parcelas.map((x) => {
             const cx = CULTIVOS[x.cultivo]
             const av = cx ? Math.min(100, Math.max(0, (diasEntre(x.siembra, hoy()) / Math.max(1, diasEntre(x.siembra, x.cosecha))) * 100)) : 0
             return (
-              <Foto key={x.id} as="button" type="button" src={cx ? cx.foto : FOTO_LIBRE} className={`parcela ${cx ? '' : 'libre'}`} aria-pressed={p.id === x.id} onClick={() => setElegida(x.id)}>
+              <Foto key={x.id} as="button" type="button" src={fotoParcela(x)} className={`parcela ${cx ? '' : 'libre'}`} aria-pressed={p.id === x.id} onClick={() => setElegida(x.id)}>
                 <span className={`chip ${cx ? '' : 'amarillo'}`}>{cx ? <><span className="solo-ancho">Cosecha</span>{relativa(x.cosecha)}</> : 'Libre'}</span>
                 <span className="parcela-pie"><strong>{x.nombre}</strong><small>{cx ? `${cx.nombre}, ${ha(x.ha)} ha` : `${ha(x.ha)} ha para sembrar`}</small>{cx && <span className="avance"><i style={{ width: `${av}%` }} /></span>}</span>
               </Foto>
@@ -103,7 +104,8 @@ export default function Cultivos() {
           })}
         </div>
         <section className="ficha ficha-parcela" aria-live="polite">
-          <Foto src={c ? c.foto : FOTO_LIBRE} className="ficha-cabeza"><div><h2>{p.nombre}</h2><p>{c ? c.nombre : 'Libre para sembrar'}</p></div></Foto>
+          <Foto src={fotoParcela(p)} className="ficha-cabeza"><div><h2>{p.nombre}</h2><p>{c ? c.nombre : 'Libre para sembrar'}</p></div></Foto>
+          <CambiarFoto tabla="parcelas" id={p.id} tiene={Boolean(p.foto)} />
           {c ? (
             <>
               <p className="etapa"><strong>{etapa(avance)}</strong><span>{Math.min(100, Math.round(avance * 100))}%</span></p>
@@ -115,15 +117,15 @@ export default function Cultivos() {
                 <div><dt>Último riego</dt><dd>{relativa(p.riego)}</dd></div>
                 <div><dt>Responsable</dt><dd>{persona(p.responsable)?.nombre ?? 'Sin asignar'}</dd></div>
               </dl>
-              <div className="acciones">
+              {edita && <div className="acciones">
                 <button type="button" className="boton principal" onClick={() => regar(p.id)}><Droplets size={20} />Anotar riego</button>
                 <button type="button" className="boton" onClick={() => setPanel('cosechar')}><Wheat size={20} />Cosechar</button>
-              </div>
+              </div>}
             </>
           ) : (
             <>
               <dl><div><dt>Superficie</dt><dd>{ha(p.ha)} ha</dd></div></dl>
-              <button type="button" className="boton principal" onClick={() => setPanel('sembrar')}><Sprout size={20} />Sembrar aquí</button>
+              {edita && <button type="button" className="boton principal" onClick={() => setPanel('sembrar')}><Sprout size={20} />Sembrar aquí</button>}
             </>
           )}
         </section>
