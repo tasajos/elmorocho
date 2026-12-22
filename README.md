@@ -51,5 +51,19 @@ Si el administrador olvida su contraseña, `npm run crear-admin` le pone una nue
 
 ## Producción
 
-https://elmorocho.chakuy.online muestra todavía el prototipo sin base de datos. Para publicar esta versión falta crear en
-el hosting la base MySQL y la app Node.js, y adaptar `scripts/desplegar.js`, que por eso está en pausa.
+Sitio: https://elmorocho.chakuy.online (mismo hosting cPanel que chakuyweb). La app Node.js sirve la API y el sitio compilado.
+
+`npm run desplegar` corre las pruebas, compila, sube por SSH, guarda la versión anterior en `~/elmorocho-app-respaldos`
+(las 5 últimas), instala paquetes solo si cambió `api/package-lock.json`, crea las tablas nuevas, reinicia la app y comprueba
+`/api/salud`. No toca el `.env` del servidor ni los datos.
+
+Configuración, una sola vez: copia `desplegar.env.example` como `desplegar.env` con los datos de conexión de chakuyweb.
+
+Instalación inicial en el hosting (ya hecha):
+
+1. cPanel › MySQL: base y usuario `<cuenta>_elmorocho`, con todos los privilegios sobre esa base.
+2. cPanel › Setup Node.js App: Node 22, raíz `elmorocho-app`, dominio `elmorocho.chakuy.online`, archivo de inicio `src/index.js`.
+3. `~/elmorocho-app/.env` (chmod 600) con `NODE_ENV=production`, `DB_HOST=localhost`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`,
+   `DB_NAME` y `WEB_DIR=web`.
+4. `npm run desplegar`, y en el servidor, dentro de `~/elmorocho-app` y con el entorno de Node activado:
+   `node scripts/crear-admin.js admin "Nombre"`. Para cargar los datos de ejemplo en una granja vacía: `npm run db:ejemplo`.

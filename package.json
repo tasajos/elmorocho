@@ -13,7 +13,8 @@
     "test": "npm test --prefix api",
     "db:init": "npm run db:init --prefix api",
     "db:ejemplo": "npm run db:ejemplo --prefix api",
-    "crear-admin": "npm run crear-admin --prefix api --"
+    "crear-admin": "npm run crear-admin --prefix api --",
+    "desplegar": "node scripts/desplegar.js"
   },
   "dependencies": {
     "lucide-react": "^1.94.0",
