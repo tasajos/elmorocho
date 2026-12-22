@@ -1,0 +1,79 @@
+import { useEffect, useState } from 'react'
+import { CalendarDays, House, NotebookPen, RotateCcw, Sprout, Users } from 'lucide-react'
+import { useGranja } from './estado/GranjaContext.jsx'
+import Inicio from './paginas/Inicio.jsx'
+import Cultivos from './paginas/Cultivos.jsx'
+import Ganado from './paginas/Ganado.jsx'
+import Personal from './paginas/Personal.jsx'
+import Calendario from './paginas/Calendario.jsx'
+import Registro from './paginas/Registro.jsx'
+
+const IconoVaca = ({ size = 24 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M7 8C4.500 7.500 3.500 5.500 4 3.500 5 5 6.500 5.500 8.500 5.500h7c2 0 3.500-.5 4.500-2 .5 2-.5 4-3 4.500M7 8 2.500 9.500 7 12M17 8l4.500 1.500L17 12M7 8v5l1.500 4M17 8v5l-1.500 4M10 11h.01M14 11h.01" />
+    <rect x="7.500" y="15" width="9" height="6" rx="3" /><path d="M10.500 18h.01M13.500 18h.01" />
+  </svg>
+)
+
+const PAGINAS = [
+  ['inicio', 'Inicio', House, Inicio],
+  ['cultivos', 'Cultivos', Sprout, Cultivos],
+  ['ganado', 'Ganado', IconoVaca, Ganado],
+  ['personal', 'Personal', Users, Personal],
+  ['calendario', 'Calendario', CalendarDays, Calendario],
+  ['registro', 'Registro', NotebookPen, Registro],
+]
+
+const paginaActual = () => {
+  const id = location.hash.slice(1)
+  return PAGINAS.some(([p]) => p === id) ? id : 'inicio'
+}
+
+function Aviso() {
+  const { aviso, cerrarAviso } = useGranja()
+  useEffect(() => {
+    if (!aviso) return
+    const t = setTimeout(cerrarAviso, 6000)
+    return () => clearTimeout(t)
+  }, [aviso?.id])
+  return (
+    <div className="aviso-zona" role="status">
+      {aviso && <div className="aviso" key={aviso.id}><span>{aviso.mensaje}</span><button type="button" onClick={aviso.deshacer}>Deshacer</button></div>}
+    </div>
+  )
+}
+
+export default function App() {
+  const [pagina, setPagina] = useState(paginaActual)
+  const { restablecer } = useGranja()
+
+  useEffect(() => {
+    const alCambiar = () => { setPagina(paginaActual()); window.scrollTo(0, 0) }
+    addEventListener('hashchange', alCambiar)
+    return () => removeEventListener('hashchange', alCambiar)
+  }, [])
+
+  const Contenido = PAGINAS.find(([id]) => id === pagina)[3]
+  return (
+    <div className="marco">
+      <header className="tope">
+        <a className="marca" href="#inicio">
+          <i><House size={20} /></i>
+          <span>El Morocho</span>
+        </a>
+        <nav className="enlaces" aria-label="Principal">
+          {PAGINAS.map(([id, nombre, Icono]) => (
+            <a key={id} href={`#${id}`} aria-current={pagina === id ? 'page' : undefined}><Icono size={22} /><span>{nombre}</span></a>
+          ))}
+        </nav>
+        <div className="tope-fin">
+          <button type="button" className="redondo" onClick={restablecer} title="Restablecer datos de ejemplo" aria-label="Restablecer datos de ejemplo"><RotateCcw size={20} /></button>
+          <span className="yo" title="Administrador">AD</span>
+        </div>
+      </header>
+      <main key={pagina}><Contenido /></main>
+      <footer className="nota-pie">Prototipo con datos de ejemplo. Las fotografías son de muestra (Unsplash) y se reemplazan por las de la granja.</footer>
+      <Aviso />
+    </div>
+  )
+}

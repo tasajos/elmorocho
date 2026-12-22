@@ -1,0 +1,22 @@
+import { CULTIVOS, FOTO_LIBRE } from '../datos/catalogos.js'
+
+// Avatar con iniciales, coloreado según el puesto.
+export function Retrato({ persona }) {
+  const iniciales = persona.nombre.split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase()
+  return <span className={`retrato r-${persona.rol}`} aria-hidden="true">{iniciales}</span>
+}
+
+// Miniatura con la foto del cultivo (o de suelo si la parcela está libre).
+export const IconoCultivo = ({ cultivo }) => (
+  <img className="icono-cultivo" src={cultivo ? CULTIVOS[cultivo].foto : FOTO_LIBRE} alt="" loading="lazy" />
+)
+
+// Ficha con foto de fondo. Las fotos son de muestra y se reemplazan por las de la granja.
+export function Foto({ src, alt = '', className = '', as: Etiqueta = 'div', children, ...resto }) {
+  return (
+    <Etiqueta className={`foto ${className}`} {...resto}>
+      <img src={src} alt={alt} loading="lazy" />
+      {children}
+    </Etiqueta>
+  )
+}

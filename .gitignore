@@ -1,0 +1,5 @@
+node_modules
+dist
+desplegar.env
+.env
+.env.*
