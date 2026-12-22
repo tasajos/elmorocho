@@ -1,4 +1,4 @@
-// Catálogos fijos. En el sistema final serán tablas de MySQL.
+// Catálogos fijos. Las claves deben coincidir con api/src/catalogos.js.
 // `dias` es una duración orientativa: la fecha de cosecha siempre se puede ajustar.
 export const CULTIVOS = {
   maiz: { foto: 'img/maiz.jpg', nombre: 'Maíz', dias: 120, color: '#ffc72e', surco: '#e8a90f' },
@@ -53,6 +53,8 @@ export const TIPOS = {
   personal: 'Personal',
   general: 'General',
 }
+
+export const ROLES_USUARIO = { admin: 'Administrador', operador: 'Operador' }
 
 export const FOTO_LIBRE = 'img/suelo.jpg'
 export const FOTO_TERNERA = 'img/ternera.jpg'

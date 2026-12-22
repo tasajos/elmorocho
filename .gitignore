@@ -3,3 +3,5 @@ dist
 desplegar.env
 .env
 .env.*
+!.env.example
+*.local.txt

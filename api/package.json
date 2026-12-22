@@ -1,0 +1,24 @@
+{
+  "name": "elmorocho-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "API de El Morocho: Express + MySQL, con acceso por usuario y contraseña.",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "db:init": "node scripts/init-db.js",
+    "db:ejemplo": "node scripts/init-db.js --ejemplo",
+    "crear-admin": "node scripts/crear-admin.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^4.22.3",
+    "express-rate-limit": "^8.7.6",
+    "mysql2": "^3.27.0"
+  }
+}

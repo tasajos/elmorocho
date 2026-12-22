@@ -67,6 +67,7 @@ export function SelectorPersona({ id, name = 'responsable', defaultValue }) {
   return (
     <select id={id} name={name} defaultValue={defaultValue}>
       {personal.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+      <option value="">Sin asignar</option>
     </select>
   )
 }

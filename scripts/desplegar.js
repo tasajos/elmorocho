@@ -12,6 +12,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+// Este script publica solo archivos estáticos. Desde que el sitio necesita la API (api/),
+// publicar así dejaría producción sin poder iniciar sesión: falta adaptarlo a la app Node.js.
+console.error('Publicación en pausa: falta instalar la API y la base MySQL en el hosting.')
+process.exit(1)
+
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dist = path.join(raiz, 'dist')
 const PARTES = ['index.html', 'assets', 'img']

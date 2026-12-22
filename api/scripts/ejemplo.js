@@ -1,7 +1,7 @@
-import { hoy, sumarDias } from '../estado/fechas.js'
+// Datos de ejemplo del prototipo, calculados alrededor de la fecha actual.
+const { hoy, sumarDias } = require('../src/util');
 
-// Datos de ejemplo, calculados alrededor de la fecha actual.
-export function crearSemilla() {
+function crearSemilla() {
   const h = hoy()
   const d = (n) => sumarDias(h, n)
 
@@ -105,7 +105,47 @@ export function crearSemilla() {
   ].map(([dia, hora, tipo, texto], i) => ({ id: `r${i}`, fecha: d(dia), hora, tipo, texto }))
 
   const litros = [131, 134, 129, 137, 140, 136, 142, 139, 144, 141, 138, 146, 143]
-  const produccion = litros.map((l, i) => ({ fecha: d(i - litros.length), litros: l }))
-
-  return { dia: h, personal, parcelas, vacas, eventos, registro, produccion }
+  return { d, personal, parcelas, vacas, eventos, registro, litros }
 }
+
+async function cargarEjemplo(con) {
+  const [[{ n }]] = await con.query('SELECT (SELECT COUNT(*) FROM personal) + (SELECT COUNT(*) FROM parcelas) + (SELECT COUNT(*) FROM vacas) + (SELECT COUNT(*) FROM registro) AS n')
+  if (n) return false
+  const s = crearSemilla()
+  // "creado" da el orden de las listas.
+  const creado = (i) => `2026-01-01 08:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}`
+  const poner = (tabla, fila) => con.query('INSERT INTO ?? SET ?', [tabla, fila])
+  await con.beginTransaction()
+  try {
+    for (const [i, { asistencia, ...p }] of s.personal.entries()) {
+      await poner('personal', { ...p, creado: creado(i) })
+      await poner('asistencia', { id: `${p.id}-${hoy()}`, persona_id: p.id, fecha: hoy(), estado: asistencia })
+    }
+    for (const [i, p] of s.parcelas.entries()) await poner('parcelas', { ...p, creado: creado(i) })
+    const lecheras = s.vacas.filter((v) => v.estado === 'ordeno')
+    for (const [i, { litrosHoy, historial, ...v }] of s.vacas.entries()) {
+      await poner('vacas', { ...v, creado: creado(s.vacas.length - i) })
+      for (const [j, nota] of historial.entries()) await poner('anotaciones_vaca', { id: `${v.id}-h${j}`, vaca_id: v.id, ...nota })
+      if (litrosHoy) await poner('anotaciones_vaca', { id: `${v.id}-hoy`, vaca_id: v.id, fecha: hoy(), tipo: 'ordeno', litros: litrosHoy, detalle: `${litrosHoy} litros` })
+    }
+    // La producción de cada día se reparte entre las vacas en ordeño.
+    for (const [i, total] of s.litros.entries()) {
+      for (const [j, v] of lecheras.entries()) {
+        const l = Math.floor(total / lecheras.length) + (j < total % lecheras.length ? 1 : 0)
+        await poner('anotaciones_vaca', { id: `${v.id}-o${i}`, vaca_id: v.id, fecha: s.d(i - s.litros.length), tipo: 'ordeno', litros: l, detalle: `${l} litros` })
+      }
+    }
+    for (const e of s.eventos) {
+      const parcela = e.titulo.startsWith('Cosecha de') ? s.parcelas.find((p) => e.titulo.endsWith(` en ${p.nombre}`)) : null
+      await poner('eventos', { ...e, hecho: e.hecho ? 1 : 0, parcela_id: parcela ? parcela.id : null })
+    }
+    for (const r of s.registro) await poner('registro', r)
+    await con.commit()
+    return true
+  } catch (e) {
+    await con.rollback()
+    throw e
+  }
+}
+
+module.exports = { cargarEjemplo }

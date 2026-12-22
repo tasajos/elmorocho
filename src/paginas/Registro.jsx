@@ -21,7 +21,7 @@ export default function Registro() {
       <div className="registro">
         <form className="bloque anotar" onSubmit={(e) => { const form = e.currentTarget; const d = leerFormulario(e); anotar(d.tipo, d.texto); form.reset() }}>
           <h2>Anotar algo</h2>
-          <Campo etiqueta="¿Qué pasó?"><textarea id="re-texto" name="texto" rows="3" required placeholder="Ej.: se rompió la bomba del pozo" /></Campo>
+          <Campo etiqueta="¿Qué pasó?"><textarea id="re-texto" name="texto" rows="3" maxLength="1000" required placeholder="Ej.: se rompió la bomba del pozo" /></Campo>
           <Campo etiqueta="Área"><select id="re-tipo" name="tipo" defaultValue="general">{Object.entries(TIPOS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Campo>
           <button className="boton principal">Anotar</button>
         </form>
@@ -32,7 +32,7 @@ export default function Registro() {
           </div>
           {Object.entries(porDia).map(([d, entradas]) => (
             <section key={d} className="jornada"><h2>{d === hoy() ? 'Hoy' : fechaLarga(d)}</h2>
-              <ol>{entradas.map((r) => <li key={r.id}><MarcaTipo tipo={r.tipo} /><p>{r.texto}</p><time>{r.hora}</time></li>)}</ol>
+              <ol>{entradas.map((r) => <li key={r.id}><MarcaTipo tipo={r.tipo} /><p>{r.texto}{r.autor && <small>{r.autor}</small>}</p><time>{r.hora}</time></li>)}</ol>
             </section>
           ))}
           {!visibles.length && <p className="vacio">No hay anotaciones que coincidan.</p>}

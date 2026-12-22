@@ -14,7 +14,7 @@ function Alta({ alCerrar }) {
       <form onSubmit={(e) => { agregarPersona(leerFormulario(e)); alCerrar() }}>
         <Campo etiqueta="Nombre completo"><input id="pe-nombre" name="nombre" required pattern=".*\S.*" /></Campo>
         <Campo etiqueta="Puesto"><select id="pe-rol" name="rol" defaultValue="peon">{Object.entries(ROLES).map(([k, r]) => <option key={k} value={k}>{r.nombre}</option>)}</select></Campo>
-        <Campo etiqueta="Teléfono"><input id="pe-tel" name="telefono" type="tel" required /></Campo>
+        <Campo etiqueta="Teléfono"><input id="pe-tel" name="telefono" type="tel" required maxLength="40" /></Campo>
         <button className="boton principal">Agregar al equipo</button>
       </form>
     </Panel>
@@ -99,7 +99,7 @@ export default function Personal() {
                   <span><strong>{p.nombre}</strong><small>{ROLES[p.rol].nombre}</small></span></button>
                 <p>{suyas.length ? suyas.map((e) => e.titulo).join(', ') : 'Sin tareas para hoy'}</p>
                 <div className="asistencia" role="group" aria-label={`Asistencia de ${p.nombre}`}>
-                  {Object.entries(ASISTENCIA).map(([k, n]) => <button key={k} type="button" className={`as-${k}`} aria-pressed={p.asistencia === k} onClick={() => p.asistencia !== k && marcarAsistencia(p.id, k, n)}>{n}</button>)}
+                  {Object.entries(ASISTENCIA).map(([k, n]) => <button key={k} type="button" className={`as-${k}`} aria-pressed={p.asistencia === k} onClick={() => p.asistencia !== k && marcarAsistencia(p.id, k)}>{n}</button>)}
                 </div>
               </li>
             )

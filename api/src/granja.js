@@ -1,0 +1,269 @@
+// Lectura del estado de la granja y acciones. Cada acción corre en una transacción,
+// escribe en el registro y guarda las filas anteriores para poder deshacerla.
+const crypto = require('crypto');
+const { transaccion } = require('./db');
+const C = require('./catalogos');
+const { HttpError, mal, hoy, ahora, sumarDias, numero, texto, opcion, fecha, hora, cantidad } = require('./util');
+
+const TABLAS = new Set(['personal', 'asistencia', 'parcelas', 'cosechas', 'vacas', 'anotaciones_vaca', 'eventos', 'registro']);
+const nuevoId = () => crypto.randomBytes(12).toString('hex');
+const MINUTOS_DESHACER = 10;
+
+async function leerEstado(con) {
+  const dia = hoy();
+  const q = async (sql, p = []) => (await con.query(sql, p))[0];
+  const personal = await q(`SELECT p.id, p.nombre, p.rol, p.telefono, p.ingreso, a.estado AS asistencia
+    FROM personal p LEFT JOIN asistencia a ON a.persona_id = p.id AND a.fecha = ? ORDER BY p.creado, p.id`, [dia]);
+  const parcelas = await q('SELECT id, nombre, ha, cultivo, siembra, cosecha, riego, responsable FROM parcelas ORDER BY creado, id');
+  const vacas = await q('SELECT id, arete, nombre, raza, estado, nacimiento, peso FROM vacas ORDER BY creado DESC, id');
+  // Los ordeños se acumulan rápido: de ellos solo viajan los últimos 60 días.
+  const notas = await q(`SELECT vaca_id, fecha, tipo, detalle, litros FROM anotaciones_vaca
+    WHERE tipo <> 'ordeno' OR fecha >= ? ORDER BY fecha DESC, creado DESC, id`, [sumarDias(dia, -60)]);
+  const eventos = await q(`SELECT id, fecha, hora, titulo, tipo, responsable, hecho FROM eventos
+    WHERE hecho = 0 OR fecha >= ? ORDER BY fecha, hora`, [sumarDias(dia, -365)]);
+  const registro = await q(`SELECT r.id, r.fecha, r.hora, r.tipo, r.texto, u.nombre AS autor
+    FROM registro r LEFT JOIN usuarios u ON u.id = r.usuario_id ORDER BY r.fecha DESC, r.hora DESC, r.creado DESC LIMIT 500`);
+  const produccion = await q(`SELECT fecha, SUM(litros) AS litros FROM anotaciones_vaca
+    WHERE tipo = 'ordeno' AND fecha BETWEEN ? AND ? GROUP BY fecha ORDER BY fecha`, [sumarDias(dia, -13), sumarDias(dia, -1)]);
+
+  const porVaca = new Map(vacas.map((v) => [v.id, { ...v, peso: Number(v.peso), litrosHoy: null, historial: [] }]));
+  for (const n of notas) {
+    const v = porVaca.get(n.vaca_id);
+    v.historial.push({ fecha: n.fecha, tipo: n.tipo, detalle: n.detalle });
+    if (n.tipo === 'ordeno' && n.fecha === dia) v.litrosHoy = Math.round(((v.litrosHoy || 0) + Number(n.litros)) * 10) / 10;
+  }
+  return {
+    dia,
+    personal,
+    parcelas: parcelas.map((p) => ({ ...p, ha: Number(p.ha) })),
+    vacas: [...porVaca.values()],
+    eventos: eventos.map((e) => ({ ...e, hecho: Boolean(e.hecho) })),
+    registro,
+    produccion: produccion.map((p) => ({ fecha: p.fecha, litros: Number(p.litros) })),
+  };
+}
+
+class Accion {
+  constructor(con, usuario) {
+    this.con = con;
+    this.usuario = usuario;
+    this.filas = [];
+  }
+
+  async fila(tabla, id) {
+    if (!TABLAS.has(tabla)) throw new Error(`Tabla no permitida: ${tabla}`);
+    if (typeof id !== 'string') return null;
+    return (await this.con.query('SELECT * FROM ?? WHERE id = ? FOR UPDATE', [tabla, id]))[0][0] || null;
+  }
+
+  async buscar(tabla, id, falta) {
+    const f = await this.fila(tabla, id);
+    if (!f) throw new HttpError(404, falta);
+    return f;
+  }
+
+  async insertar(tabla, campos) {
+    const id = campos.id || nuevoId();
+    await this.con.query('INSERT INTO ?? SET ?', [tabla, { ...campos, id }]);
+    this.filas.push({ tabla, id, antes: null, despues: await this.fila(tabla, id) });
+    return id;
+  }
+
+  async editar(tabla, antes, campos) {
+    await this.con.query('UPDATE ?? SET ? WHERE id = ?', [tabla, campos, antes.id]);
+    this.filas.push({ tabla, id: antes.id, antes, despues: await this.fila(tabla, antes.id) });
+  }
+
+  async borrar(tabla, antes) {
+    await this.con.query('DELETE FROM ?? WHERE id = ?', [tabla, antes.id]);
+    this.filas.push({ tabla, id: antes.id, antes, despues: null });
+  }
+
+  anotar(tipo, t) {
+    return this.insertar('registro', { fecha: hoy(), hora: ahora(), tipo, texto: t, usuario_id: this.usuario.id });
+  }
+
+  // El responsable es opcional: vacío = sin asignar.
+  async responsable(id) {
+    if (id === undefined || id === null || id === '') return null;
+    return (await this.buscar('personal', id, 'Esa persona ya no está en el equipo.')).id;
+  }
+}
+
+// Cada acción recibe (a: Accion, d: datos del cuerpo) y devuelve el mensaje para la pantalla.
+const ACCIONES = {
+  async 'tarea-agregar'(a, d) {
+    const r = await a.responsable(d.responsable);
+    await a.insertar('eventos', {
+      titulo: texto(d.titulo, 'el título', 160), fecha: fecha(d.fecha, 'El día'), hora: hora(d.hora),
+      tipo: opcion(d.tipo, C.TIPOS, 'El área'), responsable: r, hecho: 0,
+    });
+    return 'Agregado al calendario';
+  },
+  async 'tarea-marcar'(a, d) {
+    const t = await a.buscar('eventos', d.id, 'Esa tarea ya no existe.');
+    if (typeof d.hecho !== 'boolean') mal('Falta indicar si la tarea está hecha.');
+    if (Boolean(t.hecho) !== d.hecho) {
+      await a.editar('eventos', t, { hecho: d.hecho ? 1 : 0 });
+      if (d.hecho) await a.anotar(t.tipo, `Tarea terminada: ${t.titulo}.`);
+    }
+    return d.hecho ? 'Tarea terminada' : 'Tarea marcada como pendiente';
+  },
+  async 'tarea-eliminar'(a, d) {
+    await a.borrar('eventos', await a.buscar('eventos', d.id, 'Esa tarea ya no existe.'));
+    return 'Eliminado del calendario';
+  },
+
+  async 'parcela-agregar'(a, d) {
+    const nombre = texto(d.nombre, 'el nombre', 60);
+    const ha = cantidad(d.ha, 'La superficie', 100000, 2);
+    await a.insertar('parcelas', { nombre, ha });
+    await a.anotar('cultivo', `Nueva parcela: ${nombre}, ${numero(ha)} ha.`);
+    return `${nombre} ya está en el mapa`;
+  },
+  async sembrar(a, d) {
+    const p = await a.buscar('parcelas', d.id, 'Esa parcela no existe.');
+    if (p.cultivo) throw new HttpError(409, `${p.nombre} ya está sembrada.`);
+    const cultivo = opcion(d.cultivo, C.CULTIVOS, 'El cultivo');
+    const siembra = fecha(d.siembra, 'La fecha de siembra');
+    const cosecha = fecha(d.cosecha, 'La fecha de cosecha');
+    // Un día de margen por si el reloj de quien anota va adelantado.
+    if (siembra > sumarDias(hoy(), 1)) mal('La siembra no puede ser en el futuro.');
+    if (cosecha <= siembra) mal('La cosecha debe ser después de la siembra.');
+    const r = await a.responsable(d.responsable);
+    const nombre = C.CULTIVOS[cultivo];
+    await a.editar('parcelas', p, { cultivo, siembra, cosecha, riego: siembra, responsable: r });
+    await a.insertar('eventos', {
+      titulo: `Cosecha de ${nombre} en ${p.nombre}`, fecha: cosecha, hora: '06:30', tipo: 'cultivo', responsable: r, hecho: 0, parcela_id: p.id,
+    });
+    await a.anotar('cultivo', `Siembra de ${nombre} en ${p.nombre}, ${numero(p.ha)} ha.`);
+    return `${nombre[0].toUpperCase()}${nombre.slice(1)} en ${p.nombre}. La cosecha ya está en el calendario`;
+  },
+  async regar(a, d) {
+    const p = await a.buscar('parcelas', d.id, 'Esa parcela no existe.');
+    if (!p.cultivo) throw new HttpError(409, `${p.nombre} no tiene nada sembrado.`);
+    await a.editar('parcelas', p, { riego: hoy() });
+    await a.anotar('cultivo', `Riego en ${p.nombre}.`);
+    return 'Riego anotado';
+  },
+  async cosechar(a, d) {
+    const p = await a.buscar('parcelas', d.id, 'Esa parcela no existe.');
+    if (!p.cultivo) throw new HttpError(409, `${p.nombre} no tiene nada sembrado.`);
+    const kilos = cantidad(d.kilos, 'Los kilos', 10000000);
+    const nombre = C.CULTIVOS[p.cultivo];
+    await a.insertar('cosechas', { parcela_id: p.id, cultivo: p.cultivo, siembra: p.siembra, fecha: hoy(), kilos });
+    await a.editar('parcelas', p, { cultivo: null, siembra: null, cosecha: null, riego: null, responsable: null });
+    const [pendientes] = await a.con.query('SELECT id FROM eventos WHERE parcela_id = ? AND hecho = 0', [p.id]);
+    for (const { id } of pendientes) await a.editar('eventos', await a.fila('eventos', id), { hecho: 1 });
+    await a.anotar('cultivo', `Cosecha de ${nombre} en ${p.nombre}: ${numero(kilos)} kg.`);
+    return `Cosecha anotada. ${p.nombre} queda libre`;
+  },
+
+  async 'vaca-agregar'(a, d) {
+    const nombre = texto(d.nombre, 'el nombre', 60);
+    const arete = texto(d.arete, 'el número de arete', 20);
+    const nacimiento = fecha(d.nacimiento, 'El nacimiento');
+    if (nacimiento > sumarDias(hoy(), 1)) mal('El nacimiento no puede ser en el futuro.');
+    await a.insertar('vacas', {
+      nombre, arete, nacimiento, raza: opcion(d.raza, C.RAZAS, 'La raza'),
+      estado: opcion(d.estado, C.ESTADOS_VACA, 'El estado'), peso: cantidad(d.peso, 'El peso', 3000),
+    });
+    await a.anotar('ganado', `Alta de ${nombre} (${arete}).`);
+    return `${nombre} ya está en el ganado`;
+  },
+  async 'vaca-estado'(a, d) {
+    const v = await a.buscar('vacas', d.id, 'Ese animal no existe.');
+    const estado = opcion(d.estado, C.ESTADOS_VACA, 'El estado');
+    if (estado !== v.estado) {
+      await a.editar('vacas', v, { estado });
+      await a.anotar('ganado', `${v.nombre} (${v.arete}) pasa a: ${C.ESTADOS_VACA[estado]}.`);
+    }
+    return `${v.nombre}: ${C.ESTADOS_VACA[estado]}`;
+  },
+  async 'vaca-anotar'(a, d) {
+    const v = await a.buscar('vacas', d.id, 'Ese animal no existe.');
+    const tipo = opcion(d.tipo, C.ANOTACIONES, 'El tipo de anotación');
+    let detalle;
+    let litros = null;
+    if (tipo === 'ordeno') {
+      if (v.estado !== 'ordeno') throw new HttpError(409, `${v.nombre} no está en ordeño.`);
+      litros = cantidad(d.valor, 'Los litros', 200);
+      detalle = `${numero(litros)} litros`;
+    } else if (tipo === 'peso') {
+      const peso = cantidad(d.valor, 'El peso', 3000);
+      detalle = `${numero(peso)} kg`;
+      await a.editar('vacas', v, { peso });
+    } else {
+      detalle = texto(d.valor, 'el detalle', 500);
+    }
+    await a.insertar('anotaciones_vaca', { vaca_id: v.id, fecha: hoy(), tipo, detalle, litros });
+    await a.anotar('ganado', `${C.ANOTACIONES[tipo]} de ${v.nombre} (${v.arete}): ${detalle}`);
+    return 'Anotado en la ficha';
+  },
+
+  async 'persona-agregar'(a, d) {
+    const nombre = texto(d.nombre, 'el nombre', 80);
+    await a.insertar('personal', {
+      nombre, rol: opcion(d.rol, C.PUESTOS, 'El puesto'), telefono: texto(d.telefono, 'el teléfono', 40), ingreso: hoy(),
+    });
+    await a.anotar('personal', `Ingresa al equipo ${nombre}.`);
+    return `${nombre} ya está en el equipo`;
+  },
+  async asistencia(a, d) {
+    const p = await a.buscar('personal', d.id, 'Esa persona no existe.');
+    const estado = opcion(d.asistencia, C.ASISTENCIA, 'La asistencia');
+    const id = `${p.id}-${hoy()}`;
+    const previa = await a.fila('asistencia', id);
+    if (previa) await a.editar('asistencia', previa, { estado });
+    else await a.insertar('asistencia', { id, persona_id: p.id, fecha: hoy(), estado });
+    await a.anotar('personal', `Asistencia de ${p.nombre}: ${C.ASISTENCIA[estado]}.`);
+    return `${p.nombre}: ${C.ASISTENCIA[estado]}`;
+  },
+
+  async anotar(a, d) {
+    await a.anotar(opcion(d.tipo, C.TIPOS, 'El área'), texto(d.texto, 'el texto', 1000));
+    return 'Anotado en el registro';
+  },
+};
+
+async function ejecutar(pool, usuario, nombre, datos) {
+  if (!Object.hasOwn(ACCIONES, nombre)) throw new HttpError(404, 'Acción desconocida.');
+  return transaccion(pool, async (con) => {
+    const a = new Accion(con, usuario);
+    const mensaje = await ACCIONES[nombre](a, datos);
+    let cambio = null;
+    if (a.filas.length) {
+      const [r] = await con.query('INSERT INTO cambios SET ?', [{ usuario_id: usuario.id, accion: `${nombre}: ${mensaje}`.slice(0, 255), filas: JSON.stringify(a.filas) }]);
+      cambio = r.insertId;
+    }
+    return { mensaje, cambio, granja: await leerEstado(con) };
+  });
+}
+
+const YA_CAMBIO = 'No se puede deshacer: alguien ya cambió esos datos después.';
+
+async function deshacer(pool, usuario, id) {
+  return transaccion(pool, async (con) => {
+    const [[cambio]] = await con.query(
+      `SELECT * FROM cambios WHERE id = ? AND usuario_id = ? AND deshecho = 0 AND creado > NOW() - INTERVAL ${MINUTOS_DESHACER} MINUTE FOR UPDATE`,
+      [Number(id) || 0, usuario.id],
+    );
+    if (!cambio) throw new HttpError(409, 'Esa acción ya no se puede deshacer.');
+    const a = new Accion(con, usuario);
+    try {
+      for (const f of JSON.parse(cambio.filas).reverse()) {
+        if (JSON.stringify(await a.fila(f.tabla, f.id)) !== JSON.stringify(f.despues)) throw new HttpError(409, YA_CAMBIO);
+        if (!f.antes) await con.query('DELETE FROM ?? WHERE id = ?', [f.tabla, f.id]);
+        else if (!f.despues) await con.query('INSERT INTO ?? SET ?', [f.tabla, f.antes]);
+        else await con.query('UPDATE ?? SET ? WHERE id = ?', [f.tabla, f.antes, f.id]);
+      }
+    } catch (err) {
+      if (/^ER_(ROW_IS_REFERENCED|NO_REFERENCED_ROW|DUP_ENTRY)/.test(err.code || '')) throw new HttpError(409, YA_CAMBIO);
+      throw err;
+    }
+    await con.query('UPDATE cambios SET deshecho = 1 WHERE id = ?', [cambio.id]);
+    return { mensaje: 'Acción deshecha', cambio: null, granja: await leerEstado(con) };
+  });
+}
+
+module.exports = { leerEstado, ejecutar, deshacer };

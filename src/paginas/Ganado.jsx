@@ -14,8 +14,8 @@ const edad = (nacimiento) => {
 const sinTildes = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 const PISTAS = {
-  ordeno: ['Litros', { type: 'number', min: '0.1', step: '0.1', inputMode: 'decimal' }],
-  peso: ['Kilos', { type: 'number', min: '1', step: '0.1', inputMode: 'decimal' }],
+  ordeno: ['Litros', { type: 'number', min: '0.1', max: '200', step: '0.1', inputMode: 'decimal' }],
+  peso: ['Kilos', { type: 'number', min: '1', max: '3000', step: '0.1', inputMode: 'decimal' }],
   vacuna: ['Vacuna y dosis', { placeholder: 'Ej.: brucelosis, dosis única' }],
   salud: ['¿Qué observaste?', { placeholder: 'Ej.: cojea de la pata derecha' }],
   parto: ['Detalle del parto', { placeholder: 'Ej.: ternera sana, 34 kg' }],
@@ -39,7 +39,7 @@ function Ficha({ vaca, alCerrar }) {
         </dl>
       </div>
       <Campo etiqueta="Estado">
-        <select id="va-estado" value={vaca.estado} onChange={(e) => cambiarEstadoVaca(vaca.id, e.target.value, ESTADOS_VACA[e.target.value])}>
+        <select id="va-estado" value={vaca.estado} onChange={(e) => cambiarEstadoVaca(vaca.id, e.target.value)}>
           {Object.entries(ESTADOS_VACA).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
         </select>
       </Campo>
@@ -51,7 +51,7 @@ function Ficha({ vaca, alCerrar }) {
       </form>
       <h3>Historial</h3>
       <ol className="historial">
-        {vaca.historial.map((h, i) => <li key={i}><strong>{TIPOS_ANOTACION_VACA[h.tipo]}</strong><time>{fechaCompleta(h.fecha)}</time><p>{h.detalle}</p></li>)}
+        {vaca.historial.slice(0, 40).map((h, i) => <li key={i}><strong>{TIPOS_ANOTACION_VACA[h.tipo]}</strong><time>{fechaCompleta(h.fecha)}</time><p>{h.detalle}</p></li>)}
         {!vaca.historial.length && <li><p>Sin anotaciones todavía.</p></li>}
       </ol>
     </Panel>
@@ -79,7 +79,7 @@ function Alta({ alCerrar }) {
         <Campo etiqueta="Estado"><select id="al-estado" name="estado">{Object.entries(ESTADOS_VACA).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Campo>
         <div className="dos">
           <Campo etiqueta="Nacimiento"><input id="al-nac" type="date" name="nacimiento" max={hoy()} required /></Campo>
-          <Campo etiqueta="Peso (kg)"><input id="al-peso" type="number" name="peso" min="1" required inputMode="decimal" /></Campo>
+          <Campo etiqueta="Peso (kg)"><input id="al-peso" type="number" name="peso" min="1" max="3000" step="0.1" required inputMode="decimal" /></Campo>
         </div>
         <button className="boton principal">Registrar</button>
       </form>

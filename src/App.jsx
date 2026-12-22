@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CalendarDays, House, NotebookPen, RotateCcw, Sprout, Users } from 'lucide-react'
+import { CalendarDays, House, NotebookPen, Sprout, Users } from 'lucide-react'
 import { useGranja } from './estado/GranjaContext.jsx'
 import Inicio from './paginas/Inicio.jsx'
 import Cultivos from './paginas/Cultivos.jsx'
@@ -7,6 +7,8 @@ import Ganado from './paginas/Ganado.jsx'
 import Personal from './paginas/Personal.jsx'
 import Calendario from './paginas/Calendario.jsx'
 import Registro from './paginas/Registro.jsx'
+import Acceso from './paginas/Acceso.jsx'
+import Cuenta, { iniciales } from './paginas/Cuenta.jsx'
 
 const IconoVaca = ({ size = 24 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -38,14 +40,23 @@ function Aviso() {
   }, [aviso?.id])
   return (
     <div className="aviso-zona" role="status">
-      {aviso && <div className="aviso" key={aviso.id}><span>{aviso.mensaje}</span><button type="button" onClick={aviso.deshacer}>Deshacer</button></div>}
+      {aviso && <div className={`aviso ${aviso.error ? 'con-error' : ''}`} key={aviso.id}><span>{aviso.mensaje}</span>{aviso.deshacer && <button type="button" onClick={aviso.deshacer}>Deshacer</button>}</div>}
     </div>
   )
 }
 
 export default function App() {
+  const { fase, mensaje, reintentar } = useGranja()
+  if (fase === 'cargando') return <p className="espera" role="status">Cargando la granja…</p>
+  if (fase === 'error') return <div className="espera" role="alert"><p>{mensaje}</p><button type="button" className="boton principal" onClick={reintentar}>Reintentar</button></div>
+  if (fase === 'acceso') return <Acceso />
+  return <Sitio />
+}
+
+function Sitio() {
   const [pagina, setPagina] = useState(paginaActual)
-  const { restablecer } = useGranja()
+  const [cuenta, setCuenta] = useState(false)
+  const { usuario } = useGranja()
 
   useEffect(() => {
     const alCambiar = () => { setPagina(paginaActual()); window.scrollTo(0, 0) }
@@ -67,12 +78,12 @@ export default function App() {
           ))}
         </nav>
         <div className="tope-fin">
-          <button type="button" className="redondo" onClick={restablecer} title="Restablecer datos de ejemplo" aria-label="Restablecer datos de ejemplo"><RotateCcw size={20} /></button>
-          <span className="yo" title="Administrador">AD</span>
+          <button type="button" className="yo" onClick={() => setCuenta(true)} title={`${usuario.nombre}: mi cuenta`} aria-label={`Mi cuenta: ${usuario.nombre}`}>{iniciales(usuario.nombre)}</button>
         </div>
       </header>
       <main key={pagina}><Contenido /></main>
-      <footer className="nota-pie">Prototipo con datos de ejemplo. Las fotografías son de muestra (Unsplash) y se reemplazan por las de la granja.</footer>
+      <footer className="nota-pie">Las fotografías son de muestra (Unsplash) y se reemplazan por las de la granja.</footer>
+      {cuenta && <Cuenta alCerrar={() => setCuenta(false)} />}
       <Aviso />
     </div>
   )
