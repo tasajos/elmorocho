@@ -73,6 +73,10 @@ export function ProveedorGranja({ children }) {
       persona: (id) => granja.personal.find((p) => p.id === id),
       aviso,
       cerrarAviso: () => setAviso(null),
+      async cambiarNombre(nombre) {
+        const r = await api.post('/mi-perfil', { nombre })
+        setEstado((e) => (e.fase === 'listo' ? { ...e, usuario: r.usuario } : e))
+      },
       async salir() {
         await api.post('/salir').catch(() => {})
         setAviso(null)

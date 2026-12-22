@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CalendarDays, House, NotebookPen, Sprout, Users } from 'lucide-react'
+import { CalendarDays, House, NotebookPen, ShieldCheck, Sprout, Users } from 'lucide-react'
 import { useGranja } from './estado/GranjaContext.jsx'
 import Inicio from './paginas/Inicio.jsx'
 import Cultivos from './paginas/Cultivos.jsx'
@@ -8,6 +8,7 @@ import Personal from './paginas/Personal.jsx'
 import Calendario from './paginas/Calendario.jsx'
 import Registro from './paginas/Registro.jsx'
 import Acceso from './paginas/Acceso.jsx'
+import Administracion from './paginas/Administracion.jsx'
 import Cuenta, { iniciales } from './paginas/Cuenta.jsx'
 
 const IconoVaca = ({ size = 24 }) => (
@@ -25,10 +26,12 @@ const PAGINAS = [
   ['calendario', 'Calendario', CalendarDays, Calendario],
   ['registro', 'Registro', NotebookPen, Registro],
 ]
+// Solo la ve el administrador. La API vuelve a comprobar el rol en cada pedido.
+const ADMIN = ['admin', 'Admin', ShieldCheck, Administracion]
 
-const paginaActual = () => {
+const paginaActual = (paginas) => {
   const id = location.hash.slice(1)
-  return PAGINAS.some(([p]) => p === id) ? id : 'inicio'
+  return paginas.some(([p]) => p === id) ? id : 'inicio'
 }
 
 function Aviso() {
@@ -54,17 +57,20 @@ export default function App() {
 }
 
 function Sitio() {
-  const [pagina, setPagina] = useState(paginaActual)
-  const [cuenta, setCuenta] = useState(false)
   const { usuario } = useGranja()
+  const esAdmin = usuario.rol === 'admin'
+  const paginas = esAdmin ? [...PAGINAS, ADMIN] : PAGINAS
+  const [hash, setHash] = useState(location.hash)
+  const [cuenta, setCuenta] = useState(false)
 
   useEffect(() => {
-    const alCambiar = () => { setPagina(paginaActual()); window.scrollTo(0, 0) }
+    const alCambiar = () => { setHash(location.hash); window.scrollTo(0, 0) }
     addEventListener('hashchange', alCambiar)
     return () => removeEventListener('hashchange', alCambiar)
   }, [])
 
-  const Contenido = PAGINAS.find(([id]) => id === pagina)[3]
+  const pagina = paginaActual(paginas, hash)
+  const Contenido = paginas.find(([id]) => id === pagina)[3]
   return (
     <div className="marco">
       <header className="tope">
@@ -73,7 +79,7 @@ function Sitio() {
           <span>El Morocho</span>
         </a>
         <nav className="enlaces" aria-label="Principal">
-          {PAGINAS.map(([id, nombre, Icono]) => (
+          {paginas.map(([id, nombre, Icono]) => (
             <a key={id} href={`#${id}`} aria-current={pagina === id ? 'page' : undefined}><Icono size={22} /><span>{nombre}</span></a>
           ))}
         </nav>

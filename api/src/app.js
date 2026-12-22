@@ -7,6 +7,7 @@ const claves = require('./claves');
 const C = require('./catalogos');
 const { leerEstado, ejecutar, deshacer } = require('./granja');
 const { transaccion } = require('./db');
+const { escribirRespaldo, nombreArchivo } = require('./respaldo');
 const { HttpError, texto, opcion } = require('./util');
 
 const COOKIE = 'elmorocho_sesion';
@@ -103,6 +104,24 @@ function crearApp({ pool, config, limiteAcceso = 20 }) {
     res.json({ ok: true });
   }));
 
+  api.post('/mi-perfil', h(async (req, res) => {
+    const nombre = texto(req.body.nombre, 'el nombre', 80);
+    await pool.query('UPDATE usuarios SET nombre = ? WHERE id = ?', [nombre, req.usuario.id]);
+    res.json({ usuario: publico({ ...req.usuario, nombre }) });
+  }));
+
+  api.get('/respaldo', soloAdmin, h(async (req, res) => {
+    res.set({ 'Content-Type': 'application/sql; charset=utf-8', 'Content-Disposition': `attachment; filename="${nombreArchivo()}"` });
+    try {
+      await escribirRespaldo(pool, res, req.usuario.nombre);
+      res.end();
+    } catch (err) {
+      // La descarga ya empezó: se corta para que no parezca un respaldo completo.
+      console.error(err);
+      res.destroy(err);
+    }
+  }));
+
   const listar = async () => (await pool.query('SELECT id, usuario, nombre, rol, activo FROM usuarios ORDER BY nombre'))[0]
     .map((u) => ({ ...u, activo: Boolean(u.activo) }));
   api.get('/usuarios', soloAdmin, h(async (req, res) => res.json(await listar())));
@@ -117,11 +136,12 @@ function crearApp({ pool, config, limiteAcceso = 20 }) {
   api.post('/usuarios/:id', soloAdmin, h(async (req, res) => {
     const id = Number(req.params.id);
     const campos = {};
+    if (req.body.nombre !== undefined) campos.nombre = texto(req.body.nombre, 'el nombre', 80);
     if (req.body.rol !== undefined) campos.rol = opcion(req.body.rol, C.ROLES_USUARIO, 'El rol');
     if (req.body.activo !== undefined) campos.activo = req.body.activo === true ? 1 : 0;
     if (req.body.clave !== undefined) campos.clave = await claves.cifrar(claves.validar(req.body.clave));
     if (!Object.keys(campos).length) throw new HttpError(400, 'No hay nada que cambiar.');
-    if (id === req.usuario.id) throw new HttpError(400, 'Tu propio usuario se cambia desde Mi cuenta.');
+    if (id === req.usuario.id) throw new HttpError(400, 'Tu propio usuario se cambia desde Mi cuenta. Así siempre queda un administrador.');
     await transaccion(pool, async (con) => {
       const [r] = await con.query('UPDATE usuarios SET ? WHERE id = ?', [campos, id]);
       if (!r.affectedRows) throw new HttpError(404, 'Ese usuario no existe.');

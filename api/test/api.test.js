@@ -237,6 +237,67 @@ test('mi contraseña: pide la actual y cierra las otras sesiones', async () => {
   assert.equal((await b.entrar('peon1', 'otra-clave-1')).status, 200);
 });
 
+test('perfil y cambios de rol', async () => {
+  const admin = cliente();
+  await admin.entrar('jefa', 'clave-de-jefa');
+  const alta = await admin.post('/api/usuarios', { usuario: 'rolero', nombre: 'Rol Uno', rol: 'operador', clave: 'larga-larga' });
+  const { id } = alta.cuerpo.find((u) => u.usuario === 'rolero');
+  const c = cliente();
+  await c.entrar('rolero', 'larga-larga');
+  assert.equal((await c.get('/api/usuarios')).status, 403);
+  assert.equal((await c.post('/api/usuarios/' + id, { rol: 'admin' })).status, 403);
+  const cambio = await admin.post('/api/usuarios/' + id, { rol: 'admin', nombre: 'Rol Dos' });
+  assert.deepEqual(cambio.cuerpo.find((u) => u.id === id), { id, usuario: 'rolero', nombre: 'Rol Dos', rol: 'admin', activo: true });
+  // El cambio de rol vale de inmediato, sin volver a entrar.
+  assert.equal((await c.get('/api/usuarios')).status, 200);
+  assert.equal((await admin.post('/api/usuarios/' + id, { rol: 'operador' })).status, 200);
+  assert.equal((await c.get('/api/usuarios')).status, 403);
+
+  const p = await c.post('/api/mi-perfil', { nombre: '  Rol Tres ' });
+  assert.equal(p.cuerpo.usuario.nombre, 'Rol Tres');
+  assert.equal((await c.get('/api/granja')).cuerpo.usuario.nombre, 'Rol Tres');
+  assert.equal((await c.post('/api/mi-perfil', { nombre: '', rol: 'admin' })).status, 400);
+  await c.post('/api/mi-perfil', { nombre: 'Rol Tres', rol: 'admin', activo: true });
+  assert.equal((await c.get('/api/usuarios')).status, 403);
+});
+
+test('respaldo: solo el administrador, y se puede restaurar', async () => {
+  const op = cliente();
+  await op.entrar('rolero', 'larga-larga');
+  assert.equal((await op.get('/api/respaldo')).status, 403);
+  assert.equal((await cliente().get('/api/respaldo')).status, 401);
+
+  await pool.query("UPDATE registro SET texto = ? WHERE id = 'r0'", ["Comillas ' \" y \\ barra; salto\nde línea -- ñ 🐄"]);
+  const admin = cliente();
+  const entrada = await admin.entrar('jefa', 'clave-de-jefa');
+  assert.equal((await admin.post('/api/acciones/cosechar', { id: 'a1', kilos: 820.5 })).status, 200);
+  const res = await fetch(base + '/api/respaldo', { headers: { cookie: entrada.cookie.split(';')[0] } });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-disposition'), /^attachment; filename="elmorocho-respaldo-\d{4}-\d\d-\d\d-\d{4}\.sql"$/);
+  const sql = await res.text();
+  assert.ok(sql.trimEnd().endsWith('-- Fin del respaldo'));
+  assert.ok(!sql.includes('INSERT INTO `sesiones`'));
+
+  // Se importa en una base vacía y se compara tabla por tabla con la original.
+  const copia = `${db.database}_restaura`;
+  const { database, ...conexion } = db;
+  const con = await mysql.createConnection({ ...conexion, charset: 'utf8mb4', dateStrings: true, multipleStatements: true });
+  try {
+    await con.query('DROP DATABASE IF EXISTS ??; CREATE DATABASE ?? CHARACTER SET utf8mb4; USE ??', [copia, copia, copia]);
+    await con.query(sql);
+    for (const tabla of ['usuarios', 'personal', 'asistencia', 'parcelas', 'cosechas', 'vacas', 'anotaciones_vaca', 'eventos', 'registro']) {
+      const [original] = await pool.query('SELECT * FROM ?? ORDER BY id', [tabla]);
+      const [restaurada] = await con.query('SELECT * FROM ?? ORDER BY id', [tabla]);
+      assert.ok(original.length > 0, tabla);
+      assert.deepEqual(restaurada, original, tabla);
+    }
+    assert.equal((await con.query('SELECT COUNT(*) n FROM sesiones'))[0][0].n, 0);
+  } finally {
+    await con.query('DROP DATABASE IF EXISTS ??', [copia]);
+    await con.end();
+  }
+});
+
 test('se bloquean los intentos repetidos de entrar', async () => {
   const app = crearApp({ pool, config: { ...config, produccion: true, webDir: __dirname }, limiteAcceso: 3 }).listen(0);
   const url = `http://127.0.0.1:${app.address().port}/api/entrar`;

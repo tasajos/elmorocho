@@ -26,12 +26,20 @@ npm run dev          # sitio en http://localhost:5173 y API en http://localhost:
 
 ## Usuarios
 
-- **Administrador:** hace todo y además crea usuarios, les cambia la contraseña y les quita el acceso (botón con sus iniciales, arriba a la derecha).
+- **Administrador:** hace todo y además tiene la sección «Administración»: crea usuarios, les cambia el rol, el nombre o la contraseña, les quita el acceso y descarga el respaldo.
 - **Operador:** anota siembras, riegos, cosechas, ordeños, asistencia, tareas y registro.
+
+«Mi cuenta» (botón con las iniciales, arriba a la derecha) solo tiene los datos de cada uno: nombre, contraseña y cerrar sesión.
 
 Las contraseñas se guardan cifradas (scrypt) y tienen 8 caracteres como mínimo. La sesión dura 30 días en una cookie
 que el navegador no deja leer a los scripts. Tras 20 intentos fallidos en 15 minutos, el acceso se bloquea un rato.
 Si el administrador olvida su contraseña, `npm run crear-admin` le pone una nueva.
+
+## Respaldo
+
+En Administración, «Descargar respaldo» baja un archivo `.sql` con las tablas y todos los datos, incluidos los usuarios con sus
+contraseñas cifradas (no las sesiones abiertas ni el historial de «Deshacer»). Para restaurarlo, impórtalo en una base vacía:
+phpMyAdmin › Importar, o `mysql nombre_de_la_base < archivo.sql`.
 
 ## Cómo se guardan los datos
 
