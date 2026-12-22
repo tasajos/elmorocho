@@ -21,9 +21,13 @@ export default function Acceso() {
   return (
     <main className="acceso">
       <div className="acceso-foto"><img src="img/hero.jpg" alt="" /></div>
-      <form className="acceso-ficha" onSubmit={alEnviar}>
+      <div className="acceso-lema">
         <p className="marca"><i><House size={20} /></i><span>El Morocho</span></p>
-        <div><h1>Bienvenido</h1><p>Entra con tu usuario para ver la granja.</p></div>
+        <h1>Tu granja, al día.</h1>
+        <p>Cultivos, ganado, personal y calendario en un solo lugar.</p>
+      </div>
+      <form className="acceso-ficha" onSubmit={alEnviar}>
+        <div><h2>Bienvenido</h2><p>Entra con tu usuario para ver la granja.</p></div>
         <Campo etiqueta="Usuario"><input id="ac-usuario" name="usuario" required autoComplete="username" autoCapitalize="none" spellCheck="false" autoFocus /></Campo>
         <Campo etiqueta="Contraseña"><input id="ac-clave" name="clave" type="password" required autoComplete="current-password" /></Campo>
         {error && <p className="error" role="alert">{error}</p>}

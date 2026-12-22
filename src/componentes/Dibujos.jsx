@@ -22,3 +22,12 @@ export function Foto({ src, alt = '', className = '', as: Etiqueta = 'div', chil
     </Etiqueta>
   )
 }
+
+// Telón de fondo: la foto ocupa toda la pantalla, detrás del contenido, y cambia con un fundido.
+export function Telon({ foto, fotos = [foto], portada = false }) {
+  return (
+    <div className={`telon ${portada ? 'portada' : ''}`} aria-hidden="true">
+      {fotos.map((f) => <img key={f} src={f} alt="" className={f === foto ? 'on' : ''} />)}
+    </div>
+  )
+}

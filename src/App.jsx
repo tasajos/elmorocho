@@ -10,6 +10,7 @@ import Registro from './paginas/Registro.jsx'
 import Acceso from './paginas/Acceso.jsx'
 import Administracion from './paginas/Administracion.jsx'
 import Cuenta, { iniciales } from './paginas/Cuenta.jsx'
+import { Telon } from './componentes/Dibujos.jsx'
 
 const IconoVaca = ({ size = 24 }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -26,6 +27,8 @@ const PAGINAS = [
   ['calendario', 'Calendario', CalendarDays, Calendario],
   ['registro', 'Registro', NotebookPen, Registro],
 ]
+// Foto de fondo de cada sección.
+const FONDOS = { inicio: 'img/hero.jpg', cultivos: 'img/alfalfa.jpg', ganado: 'img/vacas.jpg', personal: 'img/equipo.jpg', calendario: 'img/granero.jpg', registro: 'img/establo.jpg', admin: 'img/granero.jpg' }
 // La ve quien gestiona usuarios o respaldos. La API vuelve a comprobar los permisos en cada pedido.
 const ADMIN = ['admin', 'Admin', ShieldCheck, Administracion]
 
@@ -61,6 +64,7 @@ function Sitio() {
   const paginas = puede('usuarios') || puede('respaldo') ? [...PAGINAS, ADMIN] : PAGINAS
   const [hash, setHash] = useState(location.hash)
   const [cuenta, setCuenta] = useState(false)
+  const [vistos, setVistos] = useState([])
 
   useEffect(() => {
     const alCambiar = () => { setHash(location.hash); window.scrollTo(0, 0) }
@@ -70,8 +74,12 @@ function Sitio() {
 
   const pagina = paginaActual(paginas, hash)
   const Contenido = paginas.find(([id]) => id === pagina)[3]
+  const fondo = FONDOS[pagina]
+  // Solo se cargan los fondos de las secciones que ya se abrieron.
+  useEffect(() => setVistos((v) => (v.includes(fondo) ? v : [...v, fondo])), [fondo])
   return (
     <div className="marco">
+      <Telon foto={fondo} fotos={vistos.includes(fondo) ? vistos : [...vistos, fondo]} />
       <header className="tope">
         <a className="marca" href="#inicio">
           <i><House size={20} /></i>

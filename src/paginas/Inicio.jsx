@@ -1,16 +1,28 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Droplets, HeartPulse, Plus } from 'lucide-react'
 import { CULTIVOS } from '../datos/catalogos.js'
 import { litrosDeHoy, useGranja } from '../estado/GranjaContext.jsx'
 import { diasEntre, fechaLarga, hoy, relativa } from '../estado/fechas.js'
 import { MarcaTipo, Tarea } from '../componentes/Base.jsx'
-import { Foto } from '../componentes/Dibujos.jsx'
+import { Foto, Telon } from '../componentes/Dibujos.jsx'
 import FormularioEvento from '../componentes/FormularioEvento.jsx'
 import GraficoLeche from '../componentes/GraficoLeche.jsx'
 
 const saludo = () => {
   const h = new Date().getHours()
   return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches'
+}
+
+const mayuscula = (t) => t[0].toUpperCase() + t.slice(1)
+const horaActual = () => new Date().toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit', hour12: false })
+
+function Reloj() {
+  const [hora, setHora] = useState(horaActual)
+  useEffect(() => {
+    const t = setInterval(() => setHora(horaActual()), 15000)
+    return () => clearInterval(t)
+  }, [])
+  return <time className="reloj">{hora}</time>
 }
 
 export default function Inicio() {
@@ -30,15 +42,61 @@ export default function Inicio() {
   const titular = seca ? `Hoy toca regar ${seca.nombre}.`
     : pendientes ? `${pendientes === 1 ? 'Queda 1 tarea' : `Quedan ${pendientes} tareas`} por hacer.` : 'Todo al día en la granja.'
 
+  // Escenas de la portada: lo de hoy, el ganado y la próxima cosecha. Rotan solas y se eligen abajo.
+  const litros = litrosDeHoy(vacas)
+  const sinOrdenar = vacas.filter((v) => v.estado === 'ordeno' && v.litrosHoy == null).length
+  const proxima = cosechas[0]
+  const escenas = [
+    { id: 'hoy', nombre: 'Hoy', foto: 'img/hero.jpg', titular,
+      resumen: seca ? `${seca.nombre} lleva ${diasEntre(seca.riego, dia)} días sin agua` : pendientes ? `${pendientes} por hacer` : 'Sin pendientes' },
+    vacas.length > 0 && { id: 'ganado', nombre: 'Ganado', foto: 'img/vacas.jpg', enlace: ['#ganado', 'Ver ganado'],
+      titular: sinOrdenar ? `${sinOrdenar === 1 ? 'Falta 1 vaca' : `Faltan ${sinOrdenar} vacas`} por ordeñar.` : `${litros} litros ordeñados hoy.`,
+      resumen: `${litros} litros hoy, ${vacas.length} animales` },
+    proxima && { id: 'cosecha', nombre: 'Cosecha', foto: CULTIVOS[proxima.cultivo].foto, enlace: ['#cultivos', 'Ver cultivos'],
+      titular: `${CULTIVOS[proxima.cultivo].nombre} de ${proxima.nombre}: cosecha ${relativa(proxima.cosecha)}.`,
+      resumen: `${sembradas.length} de ${parcelas.length} parcelas sembradas` },
+  ].filter(Boolean)
+  const [n, setN] = useState(0)
+  const [vuelta, setVuelta] = useState(0)
+  const escena = escenas[Math.min(n, escenas.length - 1)]
+  useEffect(() => {
+    if (escenas.length < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const t = setInterval(() => setN((i) => (i + 1) % escenas.length), 7000)
+    return () => clearInterval(t)
+  }, [escenas.length, vuelta])
+
   return (
     <div className="pagina">
-      <div className="mosaico inicio">
-        <Foto src="img/hero.jpg" alt="Campo de cultivo al atardecer" className="m-hero">
-          <p className="fecha">{fechaLarga(dia)}</p>
-          <h1>{saludo()}. {titular}</h1>
-          {puede('calendario') && <button type="button" className="boton amarillo" onClick={() => setNueva(true)}><Plus size={20} />Nueva tarea</button>}
-        </Foto>
+      <Telon portada foto={escena.foto} fotos={escenas.map((e) => e.foto)} />
+      <section className="cine">
+        <div className="cine-centro">
+          <div className="cine-lema">
+            <p>{saludo()}. {mayuscula(fechaLarga(dia))}</p>
+            <h1 key={escena.id}>{escena.titular}</h1>
+            <div className="acciones">
+              {escena.enlace ? <a className="boton amarillo" href={escena.enlace[0]}>{escena.enlace[1]}</a>
+                : seca && puede('cultivos') ? <button type="button" className="boton amarillo" onClick={() => regar(seca.id)}><Droplets size={20} />Ya se regó</button> : null}
+              {puede('calendario') && <button type="button" className={`boton ${escena.enlace || (seca && puede('cultivos')) ? '' : 'amarillo'}`} onClick={() => setNueva(true)}><Plus size={20} />Nueva tarea</button>}
+            </div>
+          </div>
+          <section className="ficha cine-tareas">
+            <div className="bloque-titulo"><h2>Tareas de hoy</h2><Reloj /></div>
+            {tareas.length ? <ul className="lista">{tareas.map((t) => <Tarea key={t.id} evento={t} />)}</ul> : <p className="vacio">No hay tareas para hoy.</p>}
+            <a className="enlace" href="#calendario">Ver calendario</a>
+          </section>
+        </div>
+        {escenas.length > 1 && (
+          <div className="cine-tira" role="group" aria-label="Escenas de la portada">
+            {escenas.map((e, i) => (
+              <button key={e.id} type="button" aria-pressed={e === escena} onClick={() => { setN(i); setVuelta((v) => v + 1) }}>
+                <b>{e.nombre}</b><small>{e.resumen}</small>
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
 
+      <div className="mosaico inicio">
         <GraficoLeche />
 
         {seca ? (
@@ -61,11 +119,6 @@ export default function Inicio() {
           <span>Personal presente</span>
           <b className="cifra">{presentes} <small>de {personal.length}</small></b>
         </a>
-
-        <section className="ficha m-tareas">
-          <div className="bloque-titulo"><h2>Tareas de hoy</h2><a className="enlace" href="#calendario">Ver calendario</a></div>
-          {tareas.length ? <ul className="lista">{tareas.map((t) => <Tarea key={t.id} evento={t} />)}</ul> : <p className="vacio">No hay tareas para hoy.</p>}
-        </section>
 
         <Foto as="a" href="#ganado" src="img/vacas.jpg" alt="Vacas en el potrero" className="m-dato">
           <span className="chip">Ganado</span>
