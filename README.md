@@ -2,15 +2,15 @@
 
 Sistema web para administrar la granja: cultivos, ganado, personal, calendario y registro.
 
-- Sitio: React + Vite (`src/`).
-- API: Node.js + Express (`api/`), con acceso por usuario y contraseña.
-- Datos: MySQL o MariaDB (`api/db/schema.sql`).
+- Sitio: React + Vite (`frontend/src/`).
+- API: Node.js + Express (`backend/`), con acceso por usuario y contraseña.
+- Datos: MySQL o MariaDB (`backend/db/schema.sql`).
 
 ## Arranque en la computadora
 
 ```
 npm install          # instala el sitio y la API
-# Copia api/.env.example como api/.env y completa los datos de MySQL
+# Copia backend/.env.example como backend/.env y completa los datos de MySQL
 npm run db:ejemplo   # crea la base y las tablas, y carga datos de ejemplo si está vacía
 npm run crear-admin -- admin "Tu nombre"   # crea el administrador y muestra su contraseña
 npm run dev          # sitio en http://localhost:5173 y API en http://localhost:4100
@@ -22,7 +22,7 @@ npm run dev          # sitio en http://localhost:5173 y API en http://localhost:
 | `npm test` | Pruebas de la API, en una base aparte (`<DB_NAME>_test`) que se recrea cada vez |
 | `npm run db:init` | Crea las tablas que falten, sin datos de ejemplo. No borra nada |
 | `npm run crear-admin -- usuario "Nombre"` | Crea un administrador o le pone contraseña nueva |
-| `npm run build` | Compila el sitio en `dist/` (la API lo sirve desde `WEB_DIR`) |
+| `npm run build` | Compila el sitio en `frontend/dist/` (la API lo sirve desde `WEB_DIR`) |
 
 ## Usuarios
 
@@ -43,7 +43,7 @@ phpMyAdmin › Importar, o `mysql nombre_de_la_base < archivo.sql`.
 
 ## Cómo se guardan los datos
 
-- Todas las acciones pasan por `POST /api/acciones/<nombre>` (`api/src/granja.js`): validan, cambian las tablas dentro de
+- Todas las acciones pasan por `POST /api/acciones/<nombre>` (`backend/src/granja.js`): validan, cambian las tablas dentro de
   una transacción y dejan la anotación en el registro con el usuario que la hizo.
 - La tabla `cambios` guarda las filas de antes y después. Con eso funciona «Deshacer», durante 10 minutos y solo si nadie
   cambió esos datos después.
@@ -52,17 +52,27 @@ phpMyAdmin › Importar, o `mysql nombre_de_la_base < archivo.sql`.
 
 ## Estructura
 
-- `src/estado/GranjaContext.jsx`: carga la granja y envía cada acción a la API.
-- `src/paginas/` y `src/componentes/`: pantallas y piezas reutilizables. `src/estilos.css`: colores y reglas responsive.
-- `src/datos/catalogos.js` y `api/src/catalogos.js`: cultivos, razas, puestos y estados. Deben coincidir.
-- `api/src/app.js`: sesión, usuarios y rutas. `api/scripts/`: base de datos, datos de ejemplo y administrador.
+```
+elmorocho/
+├─ frontend/   Sitio en React + Vite (src, public, index.html). Se compila en frontend/dist.
+├─ backend/    API en Node.js + Express (src, db, scripts, test) y su .env.
+├─ scripts/    desplegar.js, que publica en producción.
+└─ package.json  Comandos que arrancan todo desde la raíz.
+```
+
+Todo se arranca desde la raíz con `npm run dev`. Por separado: `npm run dev:backend` y `npm run dev:frontend`.
+
+- `frontend/src/estado/GranjaContext.jsx`: carga la granja y envía cada acción a la API.
+- `frontend/src/paginas/` y `frontend/src/componentes/`: pantallas y piezas reutilizables. `frontend/src/estilos.css`: colores y reglas responsive.
+- `frontend/src/datos/catalogos.js` y `backend/src/catalogos.js`: cultivos, razas, puestos y estados. Deben coincidir.
+- `backend/src/app.js`: sesión, usuarios y rutas. `backend/scripts/`: base de datos, datos de ejemplo y administrador.
 
 ## Producción
 
 Sitio: https://elmorocho.chakuy.online (mismo hosting cPanel que chakuyweb). La app Node.js sirve la API y el sitio compilado.
 
 `npm run desplegar` corre las pruebas, compila, sube por SSH, guarda la versión anterior en `~/elmorocho-app-respaldos`
-(las 5 últimas), instala paquetes solo si cambió `api/package-lock.json`, crea las tablas nuevas, reinicia la app y comprueba
+(las 5 últimas), instala paquetes solo si cambió `backend/package-lock.json`, crea las tablas nuevas, reinicia la app y comprueba
 `/api/salud`. No toca el `.env` del servidor ni los datos.
 
 Configuración, una sola vez: copia `desplegar.env.example` como `desplegar.env` con los datos de conexión de chakuyweb.
@@ -70,7 +80,7 @@ Configuración, una sola vez: copia `desplegar.env.example` como `desplegar.env`
 Instalación inicial en el hosting (ya hecha):
 
 1. cPanel › MySQL: base y usuario `<cuenta>_elmorocho`, con todos los privilegios sobre esa base.
-2. cPanel › Setup Node.js App: Node 22, raíz `elmorocho-app`, dominio `elmorocho.chakuy.online`, archivo de inicio `src/index.js`.
+2. cPanel › Setup Node.js App: Node 22, raíz `elmorocho-app`, dominio `elmorocho.chakuy.online`, archivo de inicio `frontend/src/index.js`.
 3. `~/elmorocho-app/.env` (chmod 600) con `NODE_ENV=production`, `DB_HOST=localhost`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`,
    `DB_NAME` y `WEB_DIR=web`.
 4. `npm run desplegar`, y en el servidor, dentro de `~/elmorocho-app` y con el entorno de Node activado:
@@ -81,7 +91,7 @@ Instalación inicial en el hosting (ya hecha):
 En **Admin** está la matriz de roles y permisos: una columna por rol y una fila por permiso (cultivos, ganado,
 personal, calendario, registro, fotografías, categorías, usuarios y respaldo). Cada casilla se guarda al marcarla y
 vale al instante. El rol Administrador siempre puede todo y no se puede recortar; el administrador crea más roles
-con «Nuevo rol». La API comprueba el permiso en cada pedido (`PERMISO` en `api/src/granja.js`).
+con «Nuevo rol». La API comprueba el permiso en cada pedido (`PERMISO` en `backend/src/granja.js`).
 
 ## Categorías del registro
 
@@ -92,8 +102,8 @@ sistema; quien tenga el permiso «Categorías» agrega más desde **Registro →
 
 Las fotos de animales, parcelas y personal se suben a la carpeta `elmorocho` de la unidad compartida, con la misma
 cuenta de servicio que chakuyweb y micueva. No son públicas: la API las sirve solo a quien tiene sesión. En
-`api/.env` hacen falta `GOOGLE_SERVICE_ACCOUNT_KEY_FILE` (el JSON va en `api/credenciales/`, fuera de git) y
+`backend/.env` hacen falta `GOOGLE_SERVICE_ACCOUNT_KEY_FILE` (el JSON va en `backend/credenciales/`, fuera de git) y
 `GOOGLE_DRIVE_FOLDER_ID`. Sin esos datos el sistema funciona igual, pero sin los botones de subir foto. El respaldo
 .sql guarda solo la referencia a cada foto.
 
-Al actualizar una instalación anterior, `npm run db:init` aplica los cambios de la base (`api/src/migraciones.js`).
+Al actualizar una instalación anterior, `npm run db:init` aplica los cambios de la base (`backend/src/migraciones.js`).

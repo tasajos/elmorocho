@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Publica El Morocho en producción (hosting cPanel con Node.js), con el mismo esquema de chakuyweb:
 //   npm run desplegar                 pruebas, build, empaqueta, sube por SSH, instala y reinicia
-//   npm run desplegar -- --sin-build  reutiliza dist/ tal como está
+//   npm run desplegar -- --sin-build  reutiliza frontend/dist/ tal como está
 //
 // Lee la conexión de desplegar.env (fuera de git). Necesita ssh, scp y tar en el PATH.
 // En el servidor:
@@ -17,7 +17,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const dist = path.join(raiz, 'dist')
+const dist = path.join(raiz, 'frontend', 'dist')
+// Lo que se sube de backend/. En el servidor la app queda igual que siempre: src/, scripts/, db/ y web/.
 const PARTES_API = ['src', 'scripts', 'db', 'package.json', 'package-lock.json']
 
 function fallar(mensaje) {
@@ -56,13 +57,13 @@ if (!process.argv.includes('--sin-build')) {
   console.log('\n> Compilando el sitio')
   ejecutar('npm run build', [], { cwd: raiz, shell: true })
 }
-if (!fs.existsSync(path.join(dist, 'index.html'))) fallar('No existe dist/index.html.')
+if (!fs.existsSync(path.join(dist, 'index.html'))) fallar('No existe frontend/dist/index.html.')
 
 console.log('\n> Empaquetando y subiendo')
 const temporal = fs.mkdtempSync(path.join(os.tmpdir(), 'elmorocho-deploy-'))
 const paquete = path.join(temporal, 'paquete')
 fs.mkdirSync(paquete)
-for (const p of PARTES_API) fs.cpSync(path.join(raiz, 'api', p), path.join(paquete, p), { recursive: true })
+for (const p of PARTES_API) fs.cpSync(path.join(raiz, 'backend', p), path.join(paquete, p), { recursive: true })
 fs.cpSync(dist, path.join(paquete, 'web'), { recursive: true })
 // tar de Windows no entiende rutas "C:\..." en -f; se ejecuta desde la carpeta temporal.
 ejecutar('tar', ['-czf', 'paquete.tgz', '-C', 'paquete', '.'], { cwd: temporal })
