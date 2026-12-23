@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { House, LogIn } from 'lucide-react'
+import { LogIn } from 'lucide-react'
 import { useGranja } from '../estado/GranjaContext.jsx'
 import { Campo, leerFormulario } from '../componentes/Base.jsx'
 
@@ -22,7 +22,7 @@ export default function Acceso() {
     <main className="acceso">
       <div className="acceso-foto"><img src="img/hero.jpg" alt="" /></div>
       <div className="acceso-lema">
-        <p className="marca"><i><House size={20} /></i><span>El Morocho</span></p>
+        <p className="marca"><img className="marca-logo" src="icono-192.png" alt="" width="46" height="46" /><span>El Morocho</span></p>
         <h1>Tu granja, al día.</h1>
         <p>Cultivos, ganado, personal y calendario en un solo lugar.</p>
       </div>

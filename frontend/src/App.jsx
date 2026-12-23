@@ -82,7 +82,7 @@ function Sitio() {
       <Telon foto={fondo} fotos={vistos.includes(fondo) ? vistos : [...vistos, fondo]} />
       <header className="tope">
         <a className="marca" href="#inicio">
-          <i><House size={20} /></i>
+          <img className="marca-logo" src="icono-192.png" alt="" width="46" height="46" />
           <span>El Morocho</span>
         </a>
         <nav className="enlaces" aria-label="Principal">

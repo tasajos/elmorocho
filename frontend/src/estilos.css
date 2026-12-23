@@ -520,3 +520,7 @@ input:not([type=radio]), select, textarea { color: #0e1f38; border-color: transp
 .tope { background: none; }
 .tope::before { content: ''; position: absolute; inset: 0 calc(50% - 50vw); z-index: -1; background: linear-gradient(#081c3df2 35%, #081c3d00); pointer-events: none; }
 html { overflow-x: clip; }
+
+/* Logo de la granja: el emblema sobre su ficha clara, para que se lea sobre el fondo oscuro. */
+.marca-logo { width: 46px; height: 46px; flex: none; border-radius: 14px; box-shadow: 0 4px 14px #0008; }
+.acceso-lema .marca { font-size: 26px; gap: 14px; } .acceso-lema .marca-logo { width: 76px; height: 76px; border-radius: 22px; }
