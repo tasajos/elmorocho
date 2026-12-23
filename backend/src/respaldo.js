@@ -6,7 +6,7 @@ const mysql = require('mysql2');
 const { hoy, ahora } = require('./util');
 
 // En orden de dependencias. No se incluyen las sesiones abiertas ni el historial de «Deshacer».
-const TABLAS = ['roles', 'rol_permisos', 'usuarios', 'areas', 'fotos', 'personal', 'asistencia', 'parcelas', 'cosechas', 'vacas', 'anotaciones_vaca', 'eventos', 'registro'];
+const TABLAS = ['roles', 'rol_permisos', 'usuarios', 'areas', 'fotos', 'razas', 'estados_vaca', 'personal', 'asistencia', 'parcelas', 'cosechas', 'vacas', 'anotaciones_vaca', 'eventos', 'registro'];
 const POR_TANDA = 200;
 
 const nombreArchivo = () => `elmorocho-respaldo-${hoy()}-${ahora().replace(':', '')}.sql`;

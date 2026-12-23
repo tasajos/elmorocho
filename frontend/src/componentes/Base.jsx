@@ -58,7 +58,7 @@ export function Encabezado({ titulo, detalle, children }) {
 }
 
 // Ventana centrada. Se cierra con la X o con Esc, no al tocar fuera: así no se pierde lo escrito por accidente.
-export function Panel({ titulo, alCerrar, children }) {
+export function Panel({ titulo, alCerrar, clase = '', children }) {
   const ref = useRef(null)
   useEffect(() => {
     const dialogo = ref.current
@@ -68,7 +68,7 @@ export function Panel({ titulo, alCerrar, children }) {
   return (
     <dialog
       ref={ref}
-      className="panel"
+      className={`panel ${clase}`}
       aria-label={titulo}
       onCancel={(e) => { e.preventDefault(); alCerrar() }}
     >

@@ -53,11 +53,11 @@ function crearSemilla() {
     id, arete, nombre, raza, estado, nacimiento: d(nacimiento), peso, litrosHoy,
     historial: [
       { fecha: d(-9), tipo: 'peso', detalle: `${peso} kg` },
-      { fecha: d(-40), tipo: 'vacuna', detalle: 'Fiebre aftosa, dosis de campaña' },
+      { fecha: d(-40), tipo: 'vacuna', detalle: 'Fiebre aftosa, dosis de campaña', proxima: d(140) },
     ],
   }))
   const historial = (id, entrada) => vacas.find((v) => v.id === id).historial.unshift(entrada)
-  historial('v6', { fecha: d(-2), tipo: 'salud', detalle: 'Mastitis leve. Tratamiento de 5 días, leche descartada.' })
+  historial('v6', { fecha: d(-2), tipo: 'salud', detalle: 'Mastitis leve (en tratamiento)', tratamiento: 'Antibiótico intramamario 5 días, leche descartada.' })
   historial('v4', { fecha: d(-6), tipo: 'salud', detalle: 'Control de preñez: todo en orden, octavo mes.' })
   historial('v11', { fecha: d(-110), tipo: 'parto', detalle: 'Nació de Paloma (027)' })
 
@@ -124,7 +124,7 @@ async function cargarEjemplo(con) {
     for (const [i, p] of s.parcelas.entries()) await poner('parcelas', { ...p, creado: creado(i) })
     const lecheras = s.vacas.filter((v) => v.estado === 'ordeno')
     for (const [i, { litrosHoy, historial, ...v }] of s.vacas.entries()) {
-      await poner('vacas', { ...v, creado: creado(s.vacas.length - i) })
+      await poner('vacas', { ...v, salud: v.estado === 'tratamiento' ? 'tratamiento' : 'sana', creado: creado(s.vacas.length - i) })
       for (const [j, nota] of historial.entries()) await poner('anotaciones_vaca', { id: `${v.id}-h${j}`, vaca_id: v.id, ...nota })
       if (litrosHoy) await poner('anotaciones_vaca', { id: `${v.id}-hoy`, vaca_id: v.id, fecha: hoy(), tipo: 'ordeno', litros: litrosHoy, detalle: `${litrosHoy} litros` })
     }

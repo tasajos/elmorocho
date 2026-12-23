@@ -3,16 +3,20 @@ module.exports = {
   CULTIVOS: { maiz: 'maíz', papa: 'papa', trigo: 'trigo', tomate: 'tomate', cebolla: 'cebolla', alfalfa: 'alfalfa' },
   PUESTOS: { capataz: 'Capataz', vaquero: 'Vaquero', peon: 'Peón', ordenador: 'Ordeñador', tractorista: 'Tractorista', veterinario: 'Veterinario' },
   ASISTENCIA: { presente: 'presente', permiso: 'permiso', falta: 'falta' },
-  RAZAS: { holstein: 'Holstein', jersey: 'Jersey', pardo: 'Pardo suizo', criolla: 'Criolla' },
-  ESTADOS_VACA: { ordeno: 'en ordeño', prenada: 'preñada', seca: 'seca', ternera: 'ternera', tratamiento: 'en tratamiento' },
+  // Razas y estados con los que arranca el sistema. Desde «Registrar animal» se agregan más.
+  RAZAS_FIJAS: [['holstein', 'Holstein'], ['jersey', 'Jersey'], ['pardo', 'Pardo suizo'], ['criolla', 'Criolla']],
+  ESTADOS_FIJOS: [['ordeno', 'En ordeño'], ['prenada', 'Preñada'], ['seca', 'Seca'], ['ternera', 'Ternera'], ['tratamiento', 'En tratamiento']],
+  SALUD: { sana: 'Sana', observacion: 'En observación', tratamiento: 'En tratamiento' },
   ANOTACIONES: { ordeno: 'Ordeño', peso: 'Peso', vacuna: 'Vacuna', salud: 'Salud', parto: 'Parto' },
   // Áreas y roles que el sistema necesita siempre. El administrador puede crear más.
   AREAS_FIJAS: [['cultivo', 'Cultivos', '#ffc42e'], ['ganado', 'Ganado', '#dbe9fb'], ['personal', 'Personal', '#fde0cc'], ['general', 'General', '#eadcbd']],
-  ROLES_FIJOS: [['admin', 'Administrador'], ['operador', 'Operador']],
+  ROLES_FIJOS: [['admin', 'Administrador'], ['operador', 'Operador'], ['veterinario', 'Veterinario']],
   // Filas de la matriz de permisos, en el orden en que se muestran.
   PERMISOS: {
+    granja: 'Ver toda la granja: inicio, cultivos, personal, calendario y registro. Sin esto solo ve Ganado',
     cultivos: 'Cultivos: parcelas, siembra, riego y cosecha',
-    ganado: 'Ganado: altas, ordeño, peso, salud y estado',
+    ganado: 'Ganado: altas, ordeño, peso, salud, estado, razas y estados nuevos',
+    salud: 'Salud animal: anotar vacunas, revisiones y tratamientos en el kardex',
     personal: 'Personal: altas y asistencia',
     calendario: 'Calendario: crear, marcar y eliminar tareas',
     registro: 'Registro: escribir anotaciones',
@@ -21,5 +25,5 @@ module.exports = {
     usuarios: 'Usuarios: crear y editar (no administradores)',
     respaldo: 'Respaldo: descargar toda la información',
   },
-  PERMISOS_OPERADOR: ['cultivos', 'ganado', 'personal', 'calendario', 'registro', 'fotos'],
+  PERMISOS_OPERADOR: ['granja', 'cultivos', 'ganado', 'personal', 'calendario', 'registro', 'fotos'],
 };

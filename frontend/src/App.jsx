@@ -34,7 +34,7 @@ const ADMIN = ['admin', 'Admin', ShieldCheck, Administracion]
 
 const paginaActual = (paginas) => {
   const id = location.hash.slice(1)
-  return paginas.some(([p]) => p === id) ? id : 'inicio'
+  return paginas.some(([p]) => p === id) ? id : paginas[0][0]
 }
 
 function Aviso() {
@@ -61,7 +61,9 @@ export default function App() {
 
 function Sitio() {
   const { usuario, puede } = useGranja()
-  const paginas = puede('usuarios') || puede('respaldo') ? [...PAGINAS, ADMIN] : PAGINAS
+  // Sin el permiso «granja» (el veterinario) solo existe Ganado: la API tampoco le envía lo demás.
+  const visibles = puede('granja') ? PAGINAS : PAGINAS.filter(([id]) => id === 'ganado')
+  const paginas = puede('usuarios') || puede('respaldo') ? [...visibles, ADMIN] : visibles
   const [hash, setHash] = useState(location.hash)
   const [cuenta, setCuenta] = useState(false)
   const [vistos, setVistos] = useState([])
@@ -81,7 +83,7 @@ function Sitio() {
     <div className="marco">
       <Telon foto={fondo} fotos={vistos.includes(fondo) ? vistos : [...vistos, fondo]} />
       <header className="tope">
-        <a className="marca" href="#inicio">
+        <a className="marca" href={`#${paginas[0][0]}`}>
           <img className="marca-logo" src="icono-192.png" alt="" width="46" height="46" />
           <span>El Morocho</span>
         </a>

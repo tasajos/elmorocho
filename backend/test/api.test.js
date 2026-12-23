@@ -165,14 +165,14 @@ test('ganado: ordeño, peso, estado y arete repetido', async () => {
   assert.equal((await c.post('/api/acciones/vaca-anotar', { id: 'v7', tipo: 'ordeno', valor: 5000 })).status, 400);
   const p = await accion(c, 'vaca-anotar', { id: 'v1', tipo: 'peso', valor: 570 });
   assert.equal(vaca(p.granja, 'v1').peso, 570);
-  assert.deepEqual(vaca(p.granja, 'v1').historial[0], { fecha: hoy(), tipo: 'peso', detalle: '570 kg' });
+  assert.deepEqual(vaca(p.granja, 'v1').historial[0], { fecha: hoy(), tipo: 'peso', detalle: '570 kg', tratamiento: null, proxima: null, autor: 'peon1' });
   assert.equal(vaca((await c.post(`/api/deshacer/${p.cambio}`)).cuerpo.granja, 'v1').peso, 562);
   const e = await accion(c, 'vaca-estado', { id: 'v8', estado: 'ordeno' });
   assert.equal(vaca(e.granja, 'v8').litrosHoy, null);
   const alta = { nombre: 'Luna', arete: '060', raza: 'jersey', estado: 'ternera', nacimiento: sumarDias(hoy(), -30), peso: 45 };
   assert.equal((await accion(c, 'vaca-agregar', alta)).granja.vacas[0].nombre, 'Luna');
   assert.equal((await c.post('/api/acciones/vaca-agregar', alta)).status, 409);
-  assert.equal((await c.post('/api/acciones/vaca-agregar', { ...alta, arete: '061', raza: '__proto__' })).status, 400);
+  assert.equal((await c.post('/api/acciones/vaca-agregar', { ...alta, arete: '061', raza: '__proto__' })).status, 404);
 });
 
 test('personal, tareas y registro', async () => {
@@ -281,20 +281,20 @@ test('matriz de roles y permisos', async () => {
   const admin = cliente();
   await admin.entrar('jefa', 'clave-de-jefa');
   const m = (await admin.get('/api/roles')).cuerpo;
-  assert.deepEqual(m.roles.map((r) => [r.id, r.fijo]), [['admin', true], ['operador', true]]);
+  assert.deepEqual(m.roles.map((r) => [r.id, r.fijo]), [['admin', true], ['operador', true], ['veterinario', true]]);
   assert.equal(m.roles[0].permisos.length, m.permisos.length);
-  assert.deepEqual(m.roles[1].permisos, ['cultivos', 'ganado', 'personal', 'calendario', 'registro', 'fotos']);
+  assert.deepEqual(m.roles[1].permisos, ['granja', 'cultivos', 'ganado', 'personal', 'calendario', 'registro', 'fotos']);
 
   // Rol nuevo que solo puede anotar ganado.
-  const creado = await admin.post('/api/roles', { nombre: 'Veterinario', permisos: ['ganado'] });
+  const creado = await admin.post('/api/roles', { nombre: 'Inseminador', permisos: ['ganado'] });
   assert.equal(creado.status, 201);
-  const vet = creado.cuerpo.roles.find((r) => r.nombre === 'Veterinario');
-  assert.equal((await admin.post('/api/roles', { nombre: 'Veterinario' })).status, 409);
+  const vet = creado.cuerpo.roles.find((r) => r.nombre === 'Inseminador');
+  assert.equal((await admin.post('/api/roles', { nombre: 'Inseminador' })).status, 409);
   assert.equal((await admin.post('/api/roles', { nombre: 'X', permisos: ['volar'] })).status, 400);
   await admin.post('/api/usuarios', { usuario: 'vet1', nombre: 'Vet Uno', rol: vet.id, clave: 'larga-larga' });
   const v = cliente();
   const entrada = await v.entrar('vet1', 'larga-larga');
-  assert.deepEqual([entrada.cuerpo.usuario.rolNombre, entrada.cuerpo.usuario.permisos], ['Veterinario', ['ganado']]);
+  assert.deepEqual([entrada.cuerpo.usuario.rolNombre, entrada.cuerpo.usuario.permisos], ['Inseminador', ['ganado']]);
   assert.equal((await v.post('/api/acciones/vaca-anotar', { id: 'v1', tipo: 'salud', valor: 'Revisión general' })).status, 200);
   for (const [accion, datos] of [['regar', { id: 'a1' }], ['asistencia', { id: 'p1', asistencia: 'falta' }], ['anotar', { tipo: 'general', texto: 'x' }], ['tarea-marcar', { id: 'e1', hecho: true }], ['area-agregar', { nombre: 'X', color: '#112233' }]]) {
     assert.equal((await v.post(`/api/acciones/${accion}`, datos)).status, 403, accion);
@@ -303,9 +303,9 @@ test('matriz de roles y permisos', async () => {
   assert.equal((await v.post(`/api/roles/${vet.id}`, { permisos: Object.keys(require('../src/catalogos').PERMISOS) })).status, 403);
 
   // Al marcar la casilla en la matriz, el permiso vale de inmediato.
-  assert.equal((await admin.post(`/api/roles/${vet.id}`, { permisos: ['ganado', 'registro', 'usuarios'], nombre: 'Veterinaria' })).status, 200);
+  assert.equal((await admin.post(`/api/roles/${vet.id}`, { permisos: ['ganado', 'registro', 'usuarios'], nombre: 'Inseminadora' })).status, 200);
   assert.equal((await v.post('/api/acciones/anotar', { tipo: 'ganado', texto: 'Nota de la veterinaria' })).status, 200);
-  assert.equal((await v.get('/api/granja')).cuerpo.usuario.rolNombre, 'Veterinaria');
+  assert.equal((await v.get('/api/granja')).cuerpo.usuario.rolNombre, 'Inseminadora');
 
   // Con el permiso "usuarios" gestiona cuentas, pero no puede crear ni tocar administradores ni la matriz.
   assert.equal((await v.post('/api/usuarios', { usuario: 'ayud1', nombre: 'Ayudante', rol: 'operador', clave: 'larga-larga' })).status, 201);
@@ -329,7 +329,53 @@ test('matriz de roles y permisos', async () => {
   assert.equal((await v.get('/api/usuarios')).status, 403);
   assert.equal((await admin.post('/api/roles/operador', { permisos: [] })).status, 200);
   assert.equal((await v.post('/api/acciones/regar', { id: 'a1' })).status, 403);
-  assert.equal((await admin.post('/api/roles/operador', { permisos: ['cultivos', 'ganado', 'personal', 'calendario', 'registro', 'fotos'] })).status, 200);
+  assert.equal((await admin.post('/api/roles/operador', { permisos: ['granja', 'cultivos', 'ganado', 'personal', 'calendario', 'registro', 'fotos'] })).status, 200);
+});
+
+test('veterinario: solo ve el ganado y anota vacunas y salud en el kardex', async () => {
+  const admin = cliente();
+  await admin.entrar('jefa', 'clave-de-jefa');
+  assert.equal((await admin.post('/api/usuarios', { usuario: 'doc1', nombre: 'Doctora Uno', rol: 'veterinario', clave: 'larga-larga' })).status, 201);
+  const v = cliente();
+  const entrada = await v.entrar('doc1', 'larga-larga');
+  assert.deepEqual(entrada.cuerpo.usuario.permisos, ['salud']);
+  const g = (await v.get('/api/granja')).cuerpo.granja;
+  assert.equal(g.vacas.length > 0, true);
+  assert.deepEqual([g.personal, g.parcelas, g.eventos, g.registro, g.produccion], [[], [], [], [], []]);
+  const vaca = (gr, id) => gr.vacas.find((x) => x.id === id);
+
+  const vac = await accion(v, 'vaca-anotar', { id: 'v2', tipo: 'vacuna', valor: 'Brucelosis, dosis única', proxima: '2099-01-01' });
+  assert.deepEqual(vaca(vac.granja, 'v2').historial[0], { fecha: hoy(), tipo: 'vacuna', detalle: 'Brucelosis, dosis única', tratamiento: null, proxima: '2099-01-01', autor: 'Doctora Uno' });
+  assert.equal((await v.post('/api/acciones/vaca-anotar', { id: 'v2', tipo: 'vacuna', valor: 'X', proxima: '2000-01-01' })).status, 400);
+  const sal = await accion(v, 'vaca-anotar', { id: 'v2', tipo: 'salud', valor: 'Cojea', tratamiento: 'Reposo', salud: 'observacion' });
+  assert.equal(vaca(sal.granja, 'v2').salud, 'observacion');
+  assert.equal(vaca(sal.granja, 'v2').historial[0].tratamiento, 'Reposo');
+  assert.equal((await v.post('/api/acciones/vaca-anotar', { id: 'v2', tipo: 'salud', valor: 'x', salud: 'volando' })).status, 400);
+  assert.equal(vaca((await v.post(`/api/deshacer/${sal.cambio}`)).cuerpo.granja, 'v2').salud, 'sana');
+
+  // Lo que no es médico, y el resto del sistema, sigue cerrado.
+  for (const [nombre, datos] of [['vaca-anotar', { id: 'v2', tipo: 'peso', valor: 400 }], ['vaca-estado', { id: 'v2', estado: 'seca' }], ['raza-agregar', { nombre: 'Gyr' }],
+    ['vaca-agregar', { nombre: 'N', arete: '900', raza: 'jersey', estado: 'seca', nacimiento: '2024-01-01', peso: 300 }], ['regar', { id: 'a1' }], ['anotar', { tipo: 'general', texto: 'x' }]]) {
+    assert.equal((await v.post(`/api/acciones/${nombre}`, datos)).status, 403, nombre);
+  }
+  for (const ruta of ['/api/usuarios', '/api/roles', '/api/respaldo']) assert.equal((await v.get(ruta)).status, 403, ruta);
+});
+
+test('ganado: razas y estados nuevos, y datos del veterinario en personal', async () => {
+  const c = cliente();
+  await c.entrar('jefa', 'clave-de-jefa');
+  const r = await accion(c, 'raza-agregar', { nombre: 'Gyr' });
+  const raza = r.granja.razas.find((x) => x.nombre === 'Gyr');
+  assert.equal(raza.fija, false);
+  assert.equal((await c.post('/api/acciones/raza-agregar', { nombre: 'Gyr' })).status, 409);
+  const e = await accion(c, 'estado-agregar', { nombre: 'En engorde' });
+  const estado = e.granja.estadosVaca.find((x) => x.nombre === 'En engorde');
+  const alta = await accion(c, 'vaca-agregar', { nombre: 'Gitana', arete: '777', raza: raza.id, estado: estado.id, nacimiento: '2024-03-01', peso: 380 });
+  assert.deepEqual([alta.granja.vacas[0].raza, alta.granja.vacas[0].estado, alta.granja.vacas[0].salud], [raza.id, estado.id, 'sana']);
+  const p = await accion(c, 'persona-agregar', { nombre: 'Dra. Ana Soliz', rol: 'veterinario', telefono: '700', documento: '123', correo: 'ana@ejemplo.test', matricula: 'MV-1', especialidad: 'Bovinos' });
+  const ana = p.granja.personal.find((x) => x.nombre === 'Dra. Ana Soliz');
+  assert.deepEqual([ana.documento, ana.correo, ana.matricula, ana.especialidad], ['123', 'ana@ejemplo.test', 'MV-1', 'Bovinos']);
+  assert.equal((await c.post('/api/acciones/persona-agregar', { nombre: 'Z', rol: 'peon', telefono: '1', correo: 'malo' })).status, 400);
 });
 
 test('categorías del registro: las crea quien tiene el permiso', async () => {
@@ -406,7 +452,7 @@ test('fotografías: van al almacén y solo las ve quien tiene sesión', async ()
   await admin.entrar('jefa', 'clave-de-jefa');
   await admin.post('/api/roles/operador', { permisos: ['ganado'] });
   assert.equal((await subir(c, '/api/fotos/vacas/v2', JPG)).status, 403);
-  await admin.post('/api/roles/operador', { permisos: ['cultivos', 'ganado', 'personal', 'calendario', 'registro', 'fotos'] });
+  await admin.post('/api/roles/operador', { permisos: ['granja', 'cultivos', 'ganado', 'personal', 'calendario', 'registro', 'fotos'] });
   const sinDrive = crearApp({ pool, config: { ...config, produccion: false, webDir: __dirname }, limiteAcceso: 1000 }).listen(0);
   const res = await fetch(`http://127.0.0.1:${sinDrive.address().port}/api/fotos/vacas/v2`, { method: 'POST', headers: { cookie: c.cookie(), 'X-Requested-With': 'elmorocho' }, body: (() => { const f = new FormData(); f.append('foto', new Blob([JPG]), 'a.jpg'); return f; })() });
   assert.equal(res.status, 503);

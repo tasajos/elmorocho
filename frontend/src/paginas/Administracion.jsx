@@ -177,7 +177,7 @@ function Matriz({ matriz, alCambiar }) {
           </tbody>
         </table>
       </div>
-      <p className="nota">Todos los usuarios pueden ver la información de la granja. El administrador siempre puede todo, y solo un administrador cambia esta matriz o nombra a otro administrador.</p>
+      <p className="nota">Con «Ver toda la granja» un rol ve todas las secciones; sin eso, como el veterinario, solo entra a Ganado y al kardex. El administrador siempre puede todo, y solo un administrador cambia esta matriz o nombra a otro administrador.</p>
       {panel === 'nuevo' && (
         <Panel titulo="Nuevo rol" alCerrar={() => setPanel(null)}>
           <form onSubmit={async (e) => { const { nombre } = leerFormulario(e); if (await enviar('/roles', { nombre, permisos: [] }, `Rol ${nombre} creado. Marca en la matriz lo que puede hacer.`)) setPanel(null) }}>

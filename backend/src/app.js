@@ -104,7 +104,7 @@ function crearApp({ pool, config, almacen = null, limiteAcceso = 20 }) {
   }));
 
   api.use(conSesion);
-  const estado = async (req) => ({ usuario: publico(req.usuario), fotosActivas: Boolean(almacen), granja: await leerEstado(pool) });
+  const estado = async (req) => ({ usuario: publico(req.usuario), fotosActivas: Boolean(almacen), granja: await leerEstado(pool, req.usuario) });
   api.get('/granja', h(async (req, res) => res.json(await estado(req))));
   api.post('/acciones/:nombre', h(async (req, res) => res.json(await ejecutar(pool, req.usuario, req.params.nombre, req.body))));
   api.post('/deshacer/:id', h(async (req, res) => res.json(await deshacer(pool, req.usuario, req.params.id))));
@@ -280,11 +280,11 @@ function crearApp({ pool, config, almacen = null, limiteAcceso = 20 }) {
     }
     cache.set(id, req.file.buffer);
     await aLaPapelera(vieja);
-    res.json({ mensaje: 'Foto guardada', cambio: null, granja: await leerEstado(pool) });
+    res.json({ mensaje: 'Foto guardada', cambio: null, granja: await leerEstado(pool, req.usuario) });
   }));
   api.post('/fotos/:tabla/:id/quitar', con('fotos'), conAlmacen, h(async (req, res) => {
     await aLaPapelera(await cambiarFoto(req, null));
-    res.json({ mensaje: 'Foto quitada', cambio: null, granja: await leerEstado(pool) });
+    res.json({ mensaje: 'Foto quitada', cambio: null, granja: await leerEstado(pool, req.usuario) });
   }));
   api.get('/fotos/:id', conAlmacen, h(async (req, res) => {
     const [[foto]] = await pool.query('SELECT id, drive_id, mime FROM fotos WHERE id = ?', [req.params.id]);

@@ -57,6 +57,10 @@ CREATE TABLE IF NOT EXISTS personal (
   rol VARCHAR(20) NOT NULL,
   telefono VARCHAR(40) NOT NULL,
   ingreso DATE NOT NULL,
+  documento VARCHAR(30) NULL,
+  correo VARCHAR(80) NULL,
+  matricula VARCHAR(40) NULL,
+  especialidad VARCHAR(80) NULL,
   foto_id VARCHAR(40) NULL,
   creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   CONSTRAINT personal_foto FOREIGN KEY (foto_id) REFERENCES fotos(id) ON DELETE SET NULL
@@ -96,6 +100,21 @@ CREATE TABLE IF NOT EXISTS cosechas (
   FOREIGN KEY (parcela_id) REFERENCES parcelas(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Razas y estados del ganado. Los fijos los usa el sistema; el resto se agrega al registrar un animal.
+CREATE TABLE IF NOT EXISTS razas (
+  id VARCHAR(20) PRIMARY KEY,
+  nombre VARCHAR(40) NOT NULL UNIQUE,
+  fija TINYINT(1) NOT NULL DEFAULT 0,
+  creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS estados_vaca (
+  id VARCHAR(20) PRIMARY KEY,
+  nombre VARCHAR(40) NOT NULL UNIQUE,
+  fija TINYINT(1) NOT NULL DEFAULT 0,
+  creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS vacas (
   id VARCHAR(40) PRIMARY KEY,
   arete VARCHAR(20) NOT NULL UNIQUE,
@@ -104,12 +123,14 @@ CREATE TABLE IF NOT EXISTS vacas (
   estado VARCHAR(20) NOT NULL,
   nacimiento DATE NOT NULL,
   peso DECIMAL(7,1) NOT NULL,
+  salud VARCHAR(20) NOT NULL DEFAULT 'sana',
   foto_id VARCHAR(40) NULL,
   creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   CONSTRAINT vacas_foto FOREIGN KEY (foto_id) REFERENCES fotos(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Historial de cada animal. Los ordeños guardan además los litros: de ahí sale la producción.
+-- Historial de cada animal (su kardex). Los ordeños guardan los litros: de ahí sale la producción.
+-- Las vacunas pueden llevar la fecha de la próxima dosis, y las revisiones de salud el tratamiento.
 CREATE TABLE IF NOT EXISTS anotaciones_vaca (
   id VARCHAR(40) PRIMARY KEY,
   vaca_id VARCHAR(40) NOT NULL,
@@ -117,6 +138,9 @@ CREATE TABLE IF NOT EXISTS anotaciones_vaca (
   tipo VARCHAR(20) NOT NULL,
   detalle VARCHAR(500) NOT NULL,
   litros DECIMAL(6,1) NULL,
+  tratamiento VARCHAR(300) NULL,
+  proxima DATE NULL,
+  usuario_id INT UNSIGNED NULL,
   creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   KEY por_fecha (fecha, tipo),
   FOREIGN KEY (vaca_id) REFERENCES vacas(id)

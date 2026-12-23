@@ -33,11 +33,10 @@ export const RAZAS = {
   criolla: { foto: 'img/criolla.jpg', nombre: 'Criolla', pelo: '#c8622c', mancha: '#fff4e0' },
 }
 
-export const ESTADOS_VACA = {
-  ordeno: 'En ordeño',
-  prenada: 'Preñada',
-  seca: 'Seca',
-  ternera: 'Ternera',
+// Los nombres de razas y estados vienen de la API (se pueden agregar más); aquí solo están las fotos de muestra.
+export const SALUD = {
+  sana: 'Sana',
+  observacion: 'En observación',
   tratamiento: 'En tratamiento',
 }
 
@@ -52,7 +51,7 @@ export const TIPOS_ANOTACION_VACA = {
 export const FOTO_LIBRE = 'img/suelo.jpg'
 export const FOTO_TERNERA = 'img/ternera.jpg'
 // Si alguien subió una foto propia se usa esa; si no, la de muestra.
-export const fotoVaca = (v) => (v.foto ? urlFoto(v.foto) : v.estado === 'ternera' ? FOTO_TERNERA : RAZAS[v.raza].foto)
+export const fotoVaca = (v) => (v.foto ? urlFoto(v.foto) : v.estado === 'ternera' ? FOTO_TERNERA : RAZAS[v.raza]?.foto || 'img/vacas.jpg')
 export const fotoParcela = (p) => (p.foto ? urlFoto(p.foto) : p.cultivo ? CULTIVOS[p.cultivo].foto : FOTO_LIBRE)
 
 // Colores para elegir al crear una categoría.

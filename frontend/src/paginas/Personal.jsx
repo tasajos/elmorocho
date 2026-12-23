@@ -9,18 +9,29 @@ import FormularioEvento from '../componentes/FormularioEvento.jsx'
 
 function Alta({ alCerrar }) {
   const { agregarPersona } = useGranja()
+  const [rol, setRol] = useState('peon')
   return (
     <Panel titulo="Nueva persona" alCerrar={alCerrar}>
-      <form onSubmit={(e) => { agregarPersona(leerFormulario(e)); alCerrar() }}>
+      <form onSubmit={async (e) => { if (await agregarPersona(leerFormulario(e))) alCerrar() }}>
         <Campo etiqueta="Nombre completo"><input id="pe-nombre" name="nombre" required pattern=".*\S.*" /></Campo>
-        <Campo etiqueta="Puesto"><select id="pe-rol" name="rol" defaultValue="peon">{Object.entries(ROLES).map(([k, r]) => <option key={k} value={k}>{r.nombre}</option>)}</select></Campo>
-        <Campo etiqueta="Teléfono"><input id="pe-tel" name="telefono" type="tel" required maxLength="40" /></Campo>
+        <Campo etiqueta="Puesto"><select id="pe-rol" name="rol" value={rol} onChange={(e) => setRol(e.target.value)}>{Object.entries(ROLES).map(([k, r]) => <option key={k} value={k}>{r.nombre}</option>)}</select></Campo>
+        <div className="dos">
+          <Campo etiqueta="Teléfono"><input id="pe-tel" name="telefono" type="tel" required maxLength="40" /></Campo>
+          <Campo etiqueta="Documento de identidad (opcional)"><input id="pe-doc" name="documento" maxLength="30" /></Campo>
+        </div>
+        <Campo etiqueta="Correo (opcional)"><input id="pe-correo" name="correo" type="email" maxLength="80" /></Campo>
+        {rol === 'veterinario' && <>
+          <div className="dos">
+            <Campo etiqueta="Matrícula profesional"><input id="pe-mat" name="matricula" maxLength="40" /></Campo>
+            <Campo etiqueta="Especialidad"><input id="pe-esp" name="especialidad" maxLength="80" placeholder="Ej.: bovinos de leche" /></Campo>
+          </div>
+          <p className="nota">Para que entre al sistema y vea solo el ganado y el kardex, créale un usuario en Admin con el rol Veterinario.</p>
+        </>}
         <button className="boton principal">Agregar al equipo</button>
       </form>
     </Panel>
   )
 }
-
 function Ficha({ persona, alCerrar, alAsignar }) {
   const { eventos, puede } = useGranja()
   const tareas = eventos.filter((e) => e.responsable === persona.id && (e.fecha >= hoy() || !e.hecho)).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora))
@@ -28,6 +39,14 @@ function Ficha({ persona, alCerrar, alAsignar }) {
     <Panel titulo={persona.nombre} alCerrar={alCerrar}>
       <div className="ficha-persona"><Retrato persona={persona} /><div><strong>{ROLES[persona.rol].nombre}</strong><p>Desde {fechaCompleta(persona.ingreso)}</p><p className="telefono"><Phone size={18} />{persona.telefono}</p></div></div>
       <CambiarFoto tabla="personal" id={persona.id} tiene={Boolean(persona.foto)} />
+      {(persona.documento || persona.correo || persona.matricula || persona.especialidad) && (
+        <dl className="ficha-extra">
+          {persona.documento && <div><dt>Documento</dt><dd>{persona.documento}</dd></div>}
+          {persona.correo && <div><dt>Correo</dt><dd>{persona.correo}</dd></div>}
+          {persona.matricula && <div><dt>Matrícula</dt><dd>{persona.matricula}</dd></div>}
+          {persona.especialidad && <div><dt>Especialidad</dt><dd>{persona.especialidad}</dd></div>}
+        </dl>
+      )}
       <div className="bloque-titulo"><h3>Tareas asignadas</h3>{puede('calendario') && <button type="button" className="boton" onClick={alAsignar}><Plus size={20} />Asignar</button>}</div>
       {tareas.length ? (
         <ul className="lista">{tareas.map((t) => <Tarea key={t.id} evento={{ ...t, hora: `${fechaCompleta(t.fecha)}, ${t.hora}` }} conResponsable={false} />)}</ul>

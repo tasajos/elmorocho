@@ -524,3 +524,50 @@ html { overflow-x: clip; }
 /* Logo de la granja: el emblema sobre su ficha clara, para que se lea sobre el fondo oscuro. */
 .marca-logo { width: 46px; height: 46px; flex: none; border-radius: 14px; box-shadow: 0 4px 14px #0008; }
 .acceso-lema .marca { font-size: 26px; gap: 14px; } .acceso-lema .marca-logo { width: 76px; height: 76px; border-radius: 22px; }
+
+/* ---------- Kardex del animal ---------- */
+.panel.kardex { width: min(1020px, calc(100vw - 32px)); }
+.kx-cabeza { display: grid; grid-template-columns: minmax(240px, 5fr) 7fr; gap: 20px; }
+.kx-foto { min-height: 300px; padding: 20px; border-radius: 22px; }
+.kx-nombre { display: block; } .kx-nombre small { display: block; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; font-size: 12.500px; }
+.kx-nombre strong { display: block; font: 800 clamp(34px, 4.500vw, 52px)/1 'Bricolage Grotesque', Manrope, sans-serif; letter-spacing: -.03em; }
+.kx-lado { display: flex; flex-direction: column; gap: 14px; justify-content: space-between; }
+.kx-datos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.kx-datos div { background: #fff; border: 1px solid var(--linea); border-radius: 16px; padding: 12px 14px; display: grid; gap: 2px; }
+.kx-datos small { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.kx-datos b { font-size: 17px; font-weight: 800; line-height: 1.2; }
+.kx-lado .fotos-acciones { margin: 0; }
+.kx-tarjetas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 20px; }
+.kx-tarjeta { border-radius: 20px; padding: 16px 18px; background: var(--celeste); display: grid; gap: 4px; align-content: start; }
+.kx-tarjeta header { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #2c4368; }
+.kx-tarjeta > strong { font: 800 24px/1.15 'Bricolage Grotesque', Manrope, sans-serif; letter-spacing: -.02em; }
+.kx-tarjeta p { font-size: 14px; color: #3e4a60; } .kx-tarjeta em, .kx-linea em { font-style: normal; font-weight: 700; }
+.kx-tarjeta.s-sana { background: #dcefd9; } .kx-tarjeta.s-sana header { color: #2c6130; }
+.kx-tarjeta.s-observacion { background: var(--am-2); } .kx-tarjeta.s-observacion header { color: #7a5a00; }
+.kx-tarjeta.s-tratamiento { background: var(--na-2); } .kx-tarjeta.s-tratamiento header { color: #a32c06; }
+.kx-anotar { margin-top: 22px; background: var(--be); border-radius: 20px; padding: 18px 20px 20px; }
+.panel .kx-anotar h3 { margin: 0 0 12px; } .kx-anotar form { display: grid; gap: 14px; } .kx-anotar .boton { justify-self: start; }
+.kx-titulo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 26px 0 14px; }
+.panel .kx-titulo .filtros { margin: 0; }
+.kx-linea { position: relative; display: grid; gap: 12px; }
+.kx-linea::before { content: ''; position: absolute; left: 19px; top: 8px; bottom: 8px; width: 2px; background: var(--linea); }
+.kx-linea li { position: relative; display: grid; grid-template-columns: 40px 1fr; gap: 14px; align-items: start; }
+.kx-linea li > div { background: #fff; border: 1px solid var(--linea); border-radius: 16px; padding: 12px 16px; }
+.kx-linea header { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.kx-linea time { color: var(--ti-2); font-size: 13.500px; white-space: nowrap; } .kx-linea p { color: #3e4a60; }
+.kx-icono { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--be-2); color: var(--ti); z-index: 1; }
+.t-vacuna .kx-icono { background: var(--celeste); color: #17457a; } .t-salud .kx-icono { background: var(--na-2); color: #a32c06; }
+.t-ordeno .kx-icono { background: #fff; border: 1px solid var(--linea); } .t-parto .kx-icono { background: var(--am); }
+.kx-linea .kx-vacio { display: block; padding-left: 54px; color: var(--ti-2); }
+.vaca-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip.s-observacion { background: var(--am); } .chip.s-tratamiento { background: var(--na); color: #fff; }
+.con-otra { display: grid; gap: 10px; } .otra-nueva { display: grid; background: var(--be); border-radius: 16px; padding: 12px; }
+.foto-alta { position: relative; display: grid; place-items: center; height: 170px; border-radius: 20px; border: 2px dashed #d5c7a6; background: var(--be); cursor: pointer; overflow: hidden; }
+.foto-alta span { display: grid; justify-items: center; gap: 6px; font-weight: 700; color: var(--ti-2); }
+.foto-alta img { width: 100%; height: 100%; object-fit: cover; } .foto-alta:has(img) { border-style: solid; }
+.foto-alta b { position: absolute; right: 12px; bottom: 12px; background: #fffffff0; border-radius: 99px; padding: 6px 14px; font-size: 13.500px; }
+.foto-alta:focus-within { outline: 3px solid var(--az-2); outline-offset: 2px; }
+.ficha-extra { margin-top: 14px; }
+@media (max-width: 760px) {
+  .kx-cabeza, .kx-tarjetas { grid-template-columns: 1fr; } .kx-foto { min-height: 220px; } .kx-datos { grid-template-columns: repeat(2, 1fr); }
+}

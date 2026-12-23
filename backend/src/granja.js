@@ -5,7 +5,7 @@ const { transaccion } = require('./db');
 const C = require('./catalogos');
 const { HttpError, mal, hoy, ahora, sumarDias, numero, texto, opcion, fecha, hora, cantidad } = require('./util');
 
-const TABLAS = new Set(['areas', 'personal', 'asistencia', 'parcelas', 'cosechas', 'vacas', 'anotaciones_vaca', 'eventos', 'registro']);
+const TABLAS = new Set(['areas', 'razas', 'estados_vaca', 'personal', 'asistencia', 'parcelas', 'cosechas', 'vacas', 'anotaciones_vaca', 'eventos', 'registro']);
 const nuevoId = () => crypto.randomBytes(12).toString('hex');
 const MINUTOS_DESHACER = 10;
 
@@ -13,34 +13,41 @@ const MINUTOS_DESHACER = 10;
 const PERMISO = {
   'tarea-agregar': 'calendario', 'tarea-marcar': 'calendario', 'tarea-eliminar': 'calendario',
   'parcela-agregar': 'cultivos', sembrar: 'cultivos', regar: 'cultivos', cosechar: 'cultivos',
-  'vaca-agregar': 'ganado', 'vaca-estado': 'ganado', 'vaca-anotar': 'ganado',
+  'vaca-agregar': 'ganado', 'vaca-estado': 'ganado', 'raza-agregar': 'ganado', 'estado-agregar': 'ganado',
+  // Con «salud» (el veterinario) solo se anotan vacunas y revisiones; lo demás pide «ganado».
+  'vaca-anotar': ['ganado', 'salud'],
   'persona-agregar': 'personal', asistencia: 'personal',
   anotar: 'registro',
   'area-agregar': 'areas', 'area-editar': 'areas', 'area-eliminar': 'areas',
 };
 
-async function leerEstado(con) {
+// Sin el permiso «granja» (el veterinario) solo viaja el ganado: ni personal, ni cultivos, ni calendario, ni registro.
+async function leerEstado(con, usuario) {
+  const todo = usuario.permisos.includes('granja');
   const dia = hoy();
   const q = async (sql, p = []) => (await con.query(sql, p))[0];
   const areas = await q('SELECT id, nombre, color, fija FROM areas ORDER BY fija DESC, creado, id');
-  const personal = await q(`SELECT p.id, p.nombre, p.rol, p.telefono, p.ingreso, p.foto_id AS foto, a.estado AS asistencia
-    FROM personal p LEFT JOIN asistencia a ON a.persona_id = p.id AND a.fecha = ? ORDER BY p.creado, p.id`, [dia]);
-  const parcelas = await q('SELECT id, nombre, ha, cultivo, siembra, cosecha, riego, responsable, foto_id AS foto FROM parcelas ORDER BY creado, id');
-  const vacas = await q('SELECT id, arete, nombre, raza, estado, nacimiento, peso, foto_id AS foto FROM vacas ORDER BY creado DESC, id');
+  const personal = await q(`SELECT p.id, p.nombre, p.rol, p.telefono, p.ingreso, p.documento, p.correo, p.matricula, p.especialidad, p.foto_id AS foto, a.estado AS asistencia
+    FROM personal p LEFT JOIN asistencia a ON a.persona_id = p.id AND a.fecha = ? WHERE ? ORDER BY p.creado, p.id`, [dia, todo]);
+  const parcelas = await q('SELECT id, nombre, ha, cultivo, siembra, cosecha, riego, responsable, foto_id AS foto FROM parcelas WHERE ? ORDER BY creado, id', [todo]);
+  const razas = await q('SELECT id, nombre, fija FROM razas ORDER BY fija DESC, nombre');
+  const estadosVaca = await q('SELECT id, nombre, fija FROM estados_vaca ORDER BY fija DESC, creado, nombre');
+  const vacas = await q('SELECT id, arete, nombre, raza, estado, salud, nacimiento, peso, foto_id AS foto FROM vacas ORDER BY creado DESC, id');
   // Los ordeños se acumulan rápido: de ellos solo viajan los últimos 60 días.
-  const notas = await q(`SELECT vaca_id, fecha, tipo, detalle, litros FROM anotaciones_vaca
-    WHERE tipo <> 'ordeno' OR fecha >= ? ORDER BY fecha DESC, creado DESC, id`, [sumarDias(dia, -60)]);
+  const notas = await q(`SELECT n.vaca_id, n.fecha, n.tipo, n.detalle, n.litros, n.tratamiento, n.proxima, u.nombre AS autor
+    FROM anotaciones_vaca n LEFT JOIN usuarios u ON u.id = n.usuario_id
+    WHERE n.tipo <> 'ordeno' OR n.fecha >= ? ORDER BY n.fecha DESC, n.creado DESC, n.id`, [sumarDias(dia, -60)]);
   const eventos = await q(`SELECT id, fecha, hora, titulo, tipo, responsable, hecho FROM eventos
-    WHERE hecho = 0 OR fecha >= ? ORDER BY fecha, hora`, [sumarDias(dia, -365)]);
+    WHERE ? AND (hecho = 0 OR fecha >= ?) ORDER BY fecha, hora`, [todo, sumarDias(dia, -365)]);
   const registro = await q(`SELECT r.id, r.fecha, r.hora, r.tipo, r.texto, u.nombre AS autor
-    FROM registro r LEFT JOIN usuarios u ON u.id = r.usuario_id ORDER BY r.fecha DESC, r.hora DESC, r.creado DESC LIMIT 500`);
+    FROM registro r LEFT JOIN usuarios u ON u.id = r.usuario_id WHERE ? ORDER BY r.fecha DESC, r.hora DESC, r.creado DESC LIMIT 500`, [todo]);
   const produccion = await q(`SELECT fecha, SUM(litros) AS litros FROM anotaciones_vaca
-    WHERE tipo = 'ordeno' AND fecha BETWEEN ? AND ? GROUP BY fecha ORDER BY fecha`, [sumarDias(dia, -13), sumarDias(dia, -1)]);
+    WHERE ? AND tipo = 'ordeno' AND fecha BETWEEN ? AND ? GROUP BY fecha ORDER BY fecha`, [todo, sumarDias(dia, -13), sumarDias(dia, -1)]);
 
   const porVaca = new Map(vacas.map((v) => [v.id, { ...v, peso: Number(v.peso), litrosHoy: null, historial: [] }]));
   for (const n of notas) {
     const v = porVaca.get(n.vaca_id);
-    v.historial.push({ fecha: n.fecha, tipo: n.tipo, detalle: n.detalle });
+    v.historial.push({ fecha: n.fecha, tipo: n.tipo, detalle: n.detalle, tratamiento: n.tratamiento, proxima: n.proxima, autor: n.autor });
     if (n.tipo === 'ordeno' && n.fecha === dia) v.litrosHoy = Math.round(((v.litrosHoy || 0) + Number(n.litros)) * 10) / 10;
   }
   return {
@@ -48,6 +55,8 @@ async function leerEstado(con) {
     areas: areas.map((a) => ({ ...a, fija: Boolean(a.fija) })),
     personal,
     parcelas: parcelas.map((p) => ({ ...p, ha: Number(p.ha) })),
+    razas: razas.map((r) => ({ ...r, fija: Boolean(r.fija) })),
+    estadosVaca: estadosVaca.map((e) => ({ ...e, fija: Boolean(e.fija) })),
     vacas: [...porVaca.values()],
     eventos: eventos.map((e) => ({ ...e, hecho: Boolean(e.hecho) })),
     registro,
@@ -182,27 +191,42 @@ const ACCIONES = {
     const arete = texto(d.arete, 'el número de arete', 20);
     const nacimiento = fecha(d.nacimiento, 'El nacimiento');
     if (nacimiento > sumarDias(hoy(), 1)) mal('El nacimiento no puede ser en el futuro.');
+    const raza = await a.buscar('razas', d.raza, 'Esa raza ya no existe. Elige otra.');
+    const estado = await a.buscar('estados_vaca', d.estado, 'Ese estado ya no existe. Elige otro.');
     await a.insertar('vacas', {
-      nombre, arete, nacimiento, raza: opcion(d.raza, C.RAZAS, 'La raza'),
-      estado: opcion(d.estado, C.ESTADOS_VACA, 'El estado'), peso: cantidad(d.peso, 'El peso', 3000),
+      nombre, arete, nacimiento, raza: raza.id, estado: estado.id, peso: cantidad(d.peso, 'El peso', 3000),
+      salud: estado.id === 'tratamiento' ? 'tratamiento' : 'sana',
     });
     await a.anotar('ganado', `Alta de ${nombre} (${arete}).`);
     return `${nombre} ya está en el ganado`;
   },
   async 'vaca-estado'(a, d) {
     const v = await a.buscar('vacas', d.id, 'Ese animal no existe.');
-    const estado = opcion(d.estado, C.ESTADOS_VACA, 'El estado');
-    if (estado !== v.estado) {
-      await a.editar('vacas', v, { estado });
-      await a.anotar('ganado', `${v.nombre} (${v.arete}) pasa a: ${C.ESTADOS_VACA[estado]}.`);
+    const estado = await a.buscar('estados_vaca', d.estado, 'Ese estado ya no existe. Elige otro.');
+    if (estado.id !== v.estado) {
+      await a.editar('vacas', v, { estado: estado.id });
+      await a.anotar('ganado', `${v.nombre} (${v.arete}) pasa a: ${estado.nombre.toLowerCase()}.`);
     }
-    return `${v.nombre}: ${C.ESTADOS_VACA[estado]}`;
+    return `${v.nombre}: ${estado.nombre.toLowerCase()}`;
+  },
+  async 'raza-agregar'(a, d) {
+    const nombre = texto(d.nombre, 'el nombre de la raza', 40);
+    await a.insertar('razas', { id: `raza-${nuevoId().slice(0, 12)}`, nombre, fija: 0 });
+    return `Raza ${nombre} agregada`;
+  },
+  async 'estado-agregar'(a, d) {
+    const nombre = texto(d.nombre, 'el nombre del estado', 40);
+    await a.insertar('estados_vaca', { id: `est-${nuevoId().slice(0, 12)}`, nombre, fija: 0 });
+    return `Estado ${nombre} agregado`;
   },
   async 'vaca-anotar'(a, d) {
     const v = await a.buscar('vacas', d.id, 'Ese animal no existe.');
     const tipo = opcion(d.tipo, C.ANOTACIONES, 'El tipo de anotación');
+    const medica = tipo === 'vacuna' || tipo === 'salud';
+    if (!a.usuario.permisos.includes('ganado') && !medica) throw new HttpError(403, 'Tu rol solo puede anotar vacunas y revisiones de salud.');
     let detalle;
     let litros = null;
+    const extra = {};
     if (tipo === 'ordeno') {
       if (v.estado !== 'ordeno') throw new HttpError(409, `${v.nombre} no está en ordeño.`);
       litros = cantidad(d.valor, 'Los litros', 200);
@@ -214,15 +238,30 @@ const ACCIONES = {
     } else {
       detalle = texto(d.valor, 'el detalle', 500);
     }
-    await a.insertar('anotaciones_vaca', { vaca_id: v.id, fecha: hoy(), tipo, detalle, litros });
+    if (tipo === 'vacuna' && d.proxima) {
+      extra.proxima = fecha(d.proxima, 'La próxima dosis');
+      if (extra.proxima <= hoy()) mal('La próxima dosis debe ser una fecha futura.');
+    }
+    if (tipo === 'salud') {
+      if (typeof d.tratamiento === 'string' && d.tratamiento.trim()) extra.tratamiento = texto(d.tratamiento, 'el tratamiento', 300);
+      const salud = opcion(d.salud ?? v.salud, C.SALUD, 'El estado de salud');
+      if (salud !== v.salud) await a.editar('vacas', v, { salud });
+      detalle = `${detalle} (${C.SALUD[salud].toLowerCase()})`.slice(0, 500);
+    }
+    await a.insertar('anotaciones_vaca', { vaca_id: v.id, fecha: hoy(), tipo, detalle, litros, ...extra, usuario_id: a.usuario.id });
     await a.anotar('ganado', `${C.ANOTACIONES[tipo]} de ${v.nombre} (${v.arete}): ${detalle}`);
     return 'Anotado en la ficha';
   },
 
   async 'persona-agregar'(a, d) {
     const nombre = texto(d.nombre, 'el nombre', 80);
+    const opcional = (v, que, max) => (typeof v === 'string' && v.trim() ? texto(v, que, max) : null);
+    const correo = opcional(d.correo, 'el correo', 80);
+    if (correo && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(correo)) mal('El correo no es válido.');
     await a.insertar('personal', {
       nombre, rol: opcion(d.rol, C.PUESTOS, 'El puesto'), telefono: texto(d.telefono, 'el teléfono', 40), ingreso: hoy(),
+      documento: opcional(d.documento, 'el documento', 30), correo,
+      matricula: opcional(d.matricula, 'la matrícula', 40), especialidad: opcional(d.especialidad, 'la especialidad', 80),
     });
     await a.anotar('personal', `Ingresa al equipo ${nombre}.`);
     return `${nombre} ya está en el equipo`;
@@ -266,7 +305,7 @@ const ACCIONES = {
 
 async function ejecutar(pool, usuario, nombre, datos) {
   if (!Object.hasOwn(ACCIONES, nombre)) throw new HttpError(404, 'Acción desconocida.');
-  if (!usuario.permisos.includes(PERMISO[nombre])) throw new HttpError(403, 'Tu rol no tiene permiso para hacer esto. Pídeselo al administrador.');
+  if (![PERMISO[nombre]].flat().some((p) => usuario.permisos.includes(p))) throw new HttpError(403, 'Tu rol no tiene permiso para hacer esto. Pídeselo al administrador.');
   return transaccion(pool, async (con) => {
     const a = new Accion(con, usuario);
     const mensaje = await ACCIONES[nombre](a, datos);
@@ -275,7 +314,7 @@ async function ejecutar(pool, usuario, nombre, datos) {
       const [r] = await con.query('INSERT INTO cambios SET ?', [{ usuario_id: usuario.id, accion: `${nombre}: ${mensaje}`.slice(0, 255), filas: JSON.stringify(a.filas) }]);
       cambio = r.insertId;
     }
-    return { mensaje, cambio, granja: await leerEstado(con) };
+    return { mensaje, cambio, granja: await leerEstado(con, usuario) };
   });
 }
 
@@ -301,7 +340,7 @@ async function deshacer(pool, usuario, id) {
       throw err;
     }
     await con.query('UPDATE cambios SET deshecho = 1 WHERE id = ?', [cambio.id]);
-    return { mensaje: 'Acción deshecha', cambio: null, granja: await leerEstado(con) };
+    return { mensaje: 'Acción deshecha', cambio: null, granja: await leerEstado(con, usuario) };
   });
 }
 

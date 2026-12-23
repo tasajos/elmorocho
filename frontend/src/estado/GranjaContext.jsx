@@ -41,7 +41,7 @@ export function ProveedorGranja({ children }) {
       const r = await pedir(ruta, datos)
       if (n === turno.current) setEstado((e) => (e.fase === 'listo' ? { ...e, granja: r.granja } : e))
       setAviso({ id: Date.now(), mensaje: r.mensaje, deshacer: r.cambio ? () => enviar(`/deshacer/${r.cambio}`) : null })
-      return true
+      return r
     } catch (e) {
       if (e.status === 401) setEstado({ fase: 'acceso' })
       else {
@@ -96,9 +96,23 @@ export function ProveedorGranja({ children }) {
       regar: (id) => accion('regar', { id }),
       cosechar: (id, kilos) => accion('cosechar', { id, kilos }),
 
-      agregarVaca: (vaca) => accion('vaca-agregar', vaca),
+      // Si se eligió una foto, se sube en cuanto el animal existe.
+      async agregarVaca(vaca, archivo) {
+        const r = await accion('vaca-agregar', vaca)
+        const nueva = r && archivo && r.granja.vacas.find((v) => v.arete === vaca.arete.trim())
+        if (nueva) {
+          try {
+            await enviar(`/fotos/vacas/${nueva.id}`, await prepararFoto(archivo), api.subirFoto)
+          } catch (e) {
+            setAviso({ id: Date.now(), mensaje: e.message, error: true })
+          }
+        }
+        return r
+      },
+      agregarRaza: (nombre) => accion('raza-agregar', { nombre }),
+      agregarEstadoVaca: (nombre) => accion('estado-agregar', { nombre }),
       cambiarEstadoVaca: (id, estadoVaca) => accion('vaca-estado', { id, estado: estadoVaca }),
-      anotarVaca: (id, tipo, valorAnotado) => accion('vaca-anotar', { id, tipo, valor: valorAnotado }),
+      anotarVaca: (id, tipo, datos) => accion('vaca-anotar', { ...datos, id, tipo }),
 
       agregarPersona: (p) => accion('persona-agregar', p),
       marcarAsistencia: (id, asistencia) => accion('asistencia', { id, asistencia }),
