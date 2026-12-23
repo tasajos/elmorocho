@@ -20,7 +20,7 @@ export default function Acceso() {
   }
   return (
     <main className="acceso">
-      <div className="acceso-foto"><img src="img/hero.jpg" alt="" /></div>
+      <div className="acceso-foto"><img src="img/porton.jpg" alt="" /></div>
       <div className="acceso-lema">
         <p className="marca"><img className="marca-logo" src="icono-192.png" alt="" width="46" height="46" /><span>El Morocho</span></p>
         <h1>Tu granja, al día.</h1>

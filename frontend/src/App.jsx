@@ -28,7 +28,7 @@ const PAGINAS = [
   ['registro', 'Registro', NotebookPen, Registro],
 ]
 // Foto de fondo de cada sección.
-const FONDOS = { inicio: 'img/hero.jpg', cultivos: 'img/arado.jpg', ganado: 'img/vacas.jpg', personal: 'img/equipo.jpg', calendario: 'img/granero.jpg', registro: 'img/establo.jpg', admin: 'img/granero.jpg' }
+const FONDOS = { inicio: 'img/hero.jpg', cultivos: 'img/arado.jpg', ganado: 'img/vacas.jpg', personal: 'img/corral.jpg', calendario: 'img/aereo-laguna.jpg', registro: 'img/granero.jpg', admin: 'img/aereo-corral.jpg' }
 // La ve quien gestiona usuarios o respaldos. La API vuelve a comprobar los permisos en cada pedido.
 const ADMIN = ['admin', 'Admin', ShieldCheck, Administracion]
 

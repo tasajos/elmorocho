@@ -52,7 +52,7 @@ export default function Inicio() {
     vacas.length > 0 && { id: 'ganado', nombre: 'Ganado', foto: 'img/vacas.jpg', enlace: ['#ganado', 'Ver ganado'],
       titular: sinOrdenar ? `${sinOrdenar === 1 ? 'Falta 1 vaca' : `Faltan ${sinOrdenar} vacas`} por ordeñar.` : `${litros} litros ordeñados hoy.`,
       resumen: `${litros} litros hoy, ${vacas.length} animales` },
-    proxima && { id: 'cosecha', nombre: 'Cosecha', foto: CULTIVOS[proxima.cultivo].foto, enlace: ['#cultivos', 'Ver cultivos'],
+    proxima && { id: 'cosecha', nombre: 'Cosecha', foto: 'img/aereo-cultivo.jpg', enlace: ['#cultivos', 'Ver cultivos'],
       titular: `${CULTIVOS[proxima.cultivo].nombre} de ${proxima.nombre}: cosecha ${relativa(proxima.cosecha)}.`,
       resumen: `${sembradas.length} de ${parcelas.length} parcelas sembradas` },
   ].filter(Boolean)
