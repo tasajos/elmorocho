@@ -217,6 +217,9 @@ test('usuarios: solo el administrador los gestiona', async () => {
   assert.equal((await admin.post('/api/usuarios', { usuario: 'vaq', nombre: 'Vaquero', rol: 'operador', clave: 'corta' })).status, 400);
   assert.equal((await admin.post('/api/usuarios', { usuario: 'con espacio', nombre: 'V', rol: 'operador', clave: 'larga-larga' })).status, 400);
   assert.equal((await admin.post('/api/usuarios', { usuario: 'vaq', nombre: 'Vaquero', rol: 'jefe', clave: 'larga-larga' })).status, 400);
+  // El usuario también puede ser un correo.
+  assert.equal((await admin.post('/api/usuarios', { usuario: 'Correo@Granja.com', nombre: 'Con correo', rol: 'operador', clave: 'larga-larga' })).status, 201);
+  assert.equal((await cliente().entrar('correo@granja.com', 'larga-larga')).status, 200);
   const alta = await admin.post('/api/usuarios', { usuario: 'Vaq', nombre: 'Vaquero', rol: 'operador', clave: 'larga-larga' });
   assert.equal(alta.status, 201);
   assert.ok(alta.cuerpo.every((u) => u.clave === undefined));

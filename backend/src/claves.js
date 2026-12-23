@@ -19,7 +19,8 @@ async function comprobar(clave, guardada) {
 const validar = (clave) => (typeof clave === 'string' && clave.length >= 8 && clave.length <= 200 ? clave : mal('La contraseña debe tener al menos 8 caracteres.'));
 const validarUsuario = (u) => {
   const t = typeof u === 'string' ? u.trim().toLowerCase() : '';
-  return /^[a-z0-9._-]{3,40}$/.test(t) ? t : mal('El usuario debe tener de 3 a 40 letras, números, punto o guion, sin espacios ni tildes.');
+  // Puede ser un nombre corto (teresa.mamani) o un correo.
+  return /^[a-z0-9._@-]{3,40}$/.test(t) ? t : mal('El usuario debe tener de 3 a 40 letras, números, punto, guion o arroba, sin espacios ni tildes.');
 };
 const generar = () => crypto.randomBytes(12).toString('base64url');
 

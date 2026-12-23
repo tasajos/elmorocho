@@ -20,7 +20,7 @@ function NuevoUsuario({ alCerrar, alCrear, opcionesRol }) {
     <Panel titulo="Nuevo usuario" alCerrar={alCerrar}>
       <form onSubmit={crear}>
         <Campo etiqueta="Nombre completo"><input id="us-nombre" name="nombre" required pattern=".*\S.*" maxLength="80" /></Campo>
-        <Campo etiqueta="Usuario para entrar"><input id="us-usuario" name="usuario" required pattern="[A-Za-z0-9._\-]{3,40}" title="De 3 a 40 letras, números, punto o guion. Sin espacios ni tildes." autoCapitalize="none" autoComplete="off" placeholder="Ej.: teresa.mamani" /></Campo>
+        <Campo etiqueta="Usuario para entrar"><input id="us-usuario" name="usuario" required pattern="[A-Za-z0-9._@\-]{3,40}" title="De 3 a 40 letras, números, punto, guion o arroba. Puede ser un correo. Sin espacios ni tildes." autoCapitalize="none" autoComplete="off" placeholder="Ej.: teresa.mamani o su correo" /></Campo>
         <Campo etiqueta="Rol"><select id="us-rol" name="rol" defaultValue="operador">{opcionesRol}</select></Campo>
         <Campo etiqueta="Contraseña inicial (mínimo 8)"><input id="us-clave" name="clave" {...CLAVE} autoComplete="new-password" /></Campo>
         <p className="nota">Podrá cambiarla después desde «Mi cuenta».</p>
