@@ -44,9 +44,22 @@ export const TIPOS_ANOTACION_VACA = {
   ordeno: 'Ordeño',
   peso: 'Peso',
   vacuna: 'Vacuna',
+  desparasitacion: 'Desparasitación',
   salud: 'Salud',
+  tratamiento: 'Tratamiento',
+  examen: 'Examen',
+  celo: 'Celo',
+  servicio: 'Inseminación o monta',
+  prenez: 'Diagnóstico de preñez',
   parto: 'Parto',
 }
+// Cómo se agrupan en el formulario y en los filtros del kardex.
+export const GRUPOS_ANOTACION = {
+  Sanidad: ['vacuna', 'desparasitacion', 'salud', 'tratamiento', 'examen'],
+  Reproducción: ['celo', 'servicio', 'prenez', 'parto'],
+  Producción: ['ordeno', 'peso'],
+}
+export const DIAS_GESTACION = 283
 
 export const FOTO_LIBRE = 'img/suelo.jpg'
 export const FOTO_TERNERA = 'img/ternera.jpg'

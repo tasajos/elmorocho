@@ -15,7 +15,7 @@ const PERMISO = {
   'parcela-agregar': 'cultivos', sembrar: 'cultivos', regar: 'cultivos', cosechar: 'cultivos',
   'vaca-agregar': 'ganado', 'vaca-estado': 'ganado', 'raza-agregar': 'ganado', 'estado-agregar': 'ganado',
   // Con «salud» (el veterinario) solo se anotan vacunas y revisiones; lo demás pide «ganado».
-  'vaca-anotar': ['ganado', 'salud'],
+  'vaca-anotar': ['ganado', 'salud'], 'vacunar-grupo': ['ganado', 'salud'],
   'persona-agregar': 'personal', asistencia: 'personal',
   anotar: 'registro',
   'area-agregar': 'areas', 'area-editar': 'areas', 'area-eliminar': 'areas',
@@ -34,7 +34,8 @@ async function leerEstado(con, usuario) {
   const estadosVaca = await q('SELECT id, nombre, fija FROM estados_vaca ORDER BY fija DESC, creado, nombre');
   const vacas = await q('SELECT id, arete, nombre, raza, estado, salud, nacimiento, peso, foto_id AS foto FROM vacas ORDER BY creado DESC, id');
   // Los ordeños se acumulan rápido: de ellos solo viajan los últimos 60 días.
-  const notas = await q(`SELECT n.vaca_id, n.fecha, n.tipo, n.detalle, n.litros, n.tratamiento, n.proxima, u.nombre AS autor
+  const notas = await q(`SELECT n.id, n.vaca_id, n.fecha, n.tipo, n.detalle, n.litros, n.valor, n.condicion, n.tratamiento, n.proxima, n.fin,
+      n.retiro_leche AS retiroLeche, n.retiro_carne AS retiroCarne, n.foto_id AS foto, u.nombre AS autor
     FROM anotaciones_vaca n LEFT JOIN usuarios u ON u.id = n.usuario_id
     WHERE n.tipo <> 'ordeno' OR n.fecha >= ? ORDER BY n.fecha DESC, n.creado DESC, n.id`, [sumarDias(dia, -60)]);
   const eventos = await q(`SELECT id, fecha, hora, titulo, tipo, responsable, hecho FROM eventos
@@ -44,10 +45,13 @@ async function leerEstado(con, usuario) {
   const produccion = await q(`SELECT fecha, SUM(litros) AS litros FROM anotaciones_vaca
     WHERE ? AND tipo = 'ordeno' AND fecha BETWEEN ? AND ? GROUP BY fecha ORDER BY fecha`, [todo, sumarDias(dia, -13), sumarDias(dia, -1)]);
 
-  const porVaca = new Map(vacas.map((v) => [v.id, { ...v, peso: Number(v.peso), litrosHoy: null, historial: [] }]));
+  const porVaca = new Map(vacas.map((v) => [v.id, { ...v, peso: Number(v.peso), litrosHoy: null, retiroLeche: null, retiroCarne: null, historial: [] }]));
   for (const n of notas) {
     const v = porVaca.get(n.vaca_id);
-    v.historial.push({ fecha: n.fecha, tipo: n.tipo, detalle: n.detalle, tratamiento: n.tratamiento, proxima: n.proxima, autor: n.autor });
+    const { vaca_id: _, litros, valor, condicion, ...nota } = n;
+    // Solo viajan los datos que la anotación tiene: la mayoría son ordeños y pesos sin nada más.
+    v.historial.push(Object.fromEntries(Object.entries({ ...nota, valor: valor == null ? null : Number(valor), condicion: condicion == null ? null : Number(condicion) }).filter(([k, x]) => x != null || k === 'autor')));
+    for (const [campo, clave] of [['retiroLeche', 'retiroLeche'], ['retiroCarne', 'retiroCarne']]) if (n[campo] && n[campo] >= dia && n[campo] > (v[clave] || '')) v[clave] = n[campo];
     if (n.tipo === 'ordeno' && n.fecha === dia) v.litrosHoy = Math.round(((v.litrosHoy || 0) + Number(n.litros)) * 10) / 10;
   }
   return {
@@ -117,6 +121,59 @@ class Accion {
 
 // Cada acción recibe (a: Accion, d: datos del cuerpo) y devuelve el mensaje para la pantalla.
 const color = (v) => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : mal('El color no es válido.'));
+
+// Valida una anotación del kardex y devuelve sus columnas. Aplica al animal lo que la anotación cambia.
+const opcional = (v, que, max) => (typeof v === 'string' && v.trim() ? texto(v, que, max) : null);
+const futura = (v, que) => {
+  if (!v) return null;
+  const f = fecha(v, que);
+  if (f <= hoy()) mal(`${que} debe ser una fecha futura.`);
+  return f;
+};
+async function anotacion(a, v, tipo, d) {
+  const n = { detalle: null };
+  if (tipo === 'ordeno') {
+    if (v.estado !== 'ordeno') throw new HttpError(409, `${v.nombre} no está en ordeño.`);
+    n.litros = cantidad(d.valor, 'Los litros', 200);
+    n.detalle = `${numero(n.litros)} litros`;
+    const [[r]] = await a.con.query("SELECT DATE_FORMAT(MAX(retiro_leche), '%Y-%m-%d') AS hasta FROM anotaciones_vaca WHERE vaca_id = ? AND retiro_leche >= ?", [v.id, hoy()]);
+    v.retiro = r.hasta;
+  } else if (tipo === 'peso') {
+    n.valor = cantidad(d.valor, 'El peso', 3000);
+    n.detalle = `${numero(n.valor)} kg`;
+    if (d.condicion !== undefined && d.condicion !== '') {
+      n.condicion = Number(d.condicion);
+      if (!(n.condicion >= 1 && n.condicion <= 5) || (n.condicion * 2) % 1) mal('La condición corporal va de 1 a 5, de medio en medio punto.');
+      n.detalle += `, condición corporal ${numero(n.condicion)}`;
+    }
+    await a.editar('vacas', v, { peso: n.valor });
+  } else if (tipo === 'tratamiento') {
+    const dias = Number(d.dias);
+    if (!Number.isInteger(dias) || dias < 1 || dias > 365) mal('Los días de tratamiento van de 1 a 365.');
+    const medicamento = texto(d.valor, 'el medicamento', 200);
+    n.tratamiento = texto(d.dosis, 'la dosis', 200);
+    n.fin = sumarDias(hoy(), dias - 1);
+    n.retiro_leche = futura(d.retiroLeche, 'El retiro de leche');
+    n.retiro_carne = futura(d.retiroCarne, 'El retiro de carne');
+    n.detalle = `${medicamento}, ${dias} ${dias === 1 ? 'día' : 'días'}`;
+    if (v.salud !== 'tratamiento') await a.editar('vacas', v, { salud: 'tratamiento' });
+  } else {
+    n.detalle = texto(d.valor, 'el detalle', 500);
+  }
+  if (tipo === 'vacuna' || tipo === 'desparasitacion') n.proxima = futura(d.proxima, 'La próxima dosis');
+  if (tipo === 'prenez') {
+    const prenada = d.resultado !== 'vacia';
+    n.detalle = `${prenada ? 'Preñada' : 'Vacía'}. ${n.detalle}`.slice(0, 500);
+    if (prenada) n.proxima = futura(d.proxima, 'La fecha probable de parto');
+  }
+  if (tipo === 'salud') {
+    n.tratamiento = opcional(d.tratamiento, 'el tratamiento', 300);
+    const salud = opcion(d.salud ?? v.salud, C.SALUD, 'El estado de salud');
+    if (salud !== v.salud) await a.editar('vacas', v, { salud });
+    n.detalle = `${n.detalle} (${C.SALUD[salud].toLowerCase()})`.slice(0, 500);
+  }
+  return n;
+}
 
 const ACCIONES = {
   async 'tarea-agregar'(a, d) {
@@ -222,35 +279,24 @@ const ACCIONES = {
   async 'vaca-anotar'(a, d) {
     const v = await a.buscar('vacas', d.id, 'Ese animal no existe.');
     const tipo = opcion(d.tipo, C.ANOTACIONES, 'El tipo de anotación');
-    const medica = tipo === 'vacuna' || tipo === 'salud';
-    if (!a.usuario.permisos.includes('ganado') && !medica) throw new HttpError(403, 'Tu rol solo puede anotar vacunas y revisiones de salud.');
-    let detalle;
-    let litros = null;
-    const extra = {};
-    if (tipo === 'ordeno') {
-      if (v.estado !== 'ordeno') throw new HttpError(409, `${v.nombre} no está en ordeño.`);
-      litros = cantidad(d.valor, 'Los litros', 200);
-      detalle = `${numero(litros)} litros`;
-    } else if (tipo === 'peso') {
-      const peso = cantidad(d.valor, 'El peso', 3000);
-      detalle = `${numero(peso)} kg`;
-      await a.editar('vacas', v, { peso });
-    } else {
-      detalle = texto(d.valor, 'el detalle', 500);
+    // El ordeño es trabajo de la granja; todo lo demás también lo anota quien cuida la salud animal.
+    if (!a.usuario.permisos.includes('ganado') && tipo === 'ordeno') throw new HttpError(403, 'Tu rol no anota ordeños.');
+    const nota = await anotacion(a, v, tipo, d);
+    await a.insertar('anotaciones_vaca', { vaca_id: v.id, fecha: hoy(), tipo, ...nota, usuario_id: a.usuario.id });
+    await a.anotar('ganado', `${C.ANOTACIONES[tipo]} de ${v.nombre} (${v.arete}): ${nota.detalle}`);
+    return tipo === 'ordeno' && v.retiro ? `Anotado. Ojo: ${v.nombre} está en retiro de leche hasta el ${v.retiro}` : 'Anotado en el kardex';
+  },
+  // La misma vacuna o desparasitación para muchos animales de una vez.
+  async 'vacunar-grupo'(a, d) {
+    const tipo = d.tipo === 'desparasitacion' ? 'desparasitacion' : 'vacuna';
+    if (!Array.isArray(d.ids) || !d.ids.length || d.ids.length > 500 || new Set(d.ids).size !== d.ids.length) mal('Elige al menos un animal.');
+    for (const id of d.ids) {
+      const v = await a.buscar('vacas', id, 'Uno de los animales ya no existe.');
+      await a.insertar('anotaciones_vaca', { vaca_id: v.id, fecha: hoy(), tipo, ...(await anotacion(a, v, tipo, d)), usuario_id: a.usuario.id });
     }
-    if (tipo === 'vacuna' && d.proxima) {
-      extra.proxima = fecha(d.proxima, 'La próxima dosis');
-      if (extra.proxima <= hoy()) mal('La próxima dosis debe ser una fecha futura.');
-    }
-    if (tipo === 'salud') {
-      if (typeof d.tratamiento === 'string' && d.tratamiento.trim()) extra.tratamiento = texto(d.tratamiento, 'el tratamiento', 300);
-      const salud = opcion(d.salud ?? v.salud, C.SALUD, 'El estado de salud');
-      if (salud !== v.salud) await a.editar('vacas', v, { salud });
-      detalle = `${detalle} (${C.SALUD[salud].toLowerCase()})`.slice(0, 500);
-    }
-    await a.insertar('anotaciones_vaca', { vaca_id: v.id, fecha: hoy(), tipo, detalle, litros, ...extra, usuario_id: a.usuario.id });
-    await a.anotar('ganado', `${C.ANOTACIONES[tipo]} de ${v.nombre} (${v.arete}): ${detalle}`);
-    return 'Anotado en la ficha';
+    const n = d.ids.length;
+    await a.anotar('ganado', `${C.ANOTACIONES[tipo]} en grupo a ${n} ${n === 1 ? 'animal' : 'animales'}: ${texto(d.valor, 'el detalle', 500)}`);
+    return `${C.ANOTACIONES[tipo]} anotada en ${n} ${n === 1 ? 'kardex' : 'kardex'}`;
   },
 
   async 'persona-agregar'(a, d) {

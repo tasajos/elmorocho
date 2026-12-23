@@ -35,7 +35,10 @@ async function migrar(con) {
   for (const [id, nombre] of C.ESTADOS_FIJOS) await con.query('INSERT IGNORE INTO estados_vaca (id, nombre, fija) VALUES (?, ?, 1)', [id, nombre]);
   const NUEVAS = {
     vacas: { salud: "VARCHAR(20) NOT NULL DEFAULT 'sana'" },
-    anotaciones_vaca: { tratamiento: 'VARCHAR(300) NULL', proxima: 'DATE NULL', usuario_id: 'INT UNSIGNED NULL' },
+    anotaciones_vaca: {
+      tratamiento: 'VARCHAR(300) NULL', proxima: 'DATE NULL', usuario_id: 'INT UNSIGNED NULL', valor: 'DECIMAL(7,1) NULL', condicion: 'DECIMAL(2,1) NULL',
+      fin: 'DATE NULL', retiro_leche: 'DATE NULL', retiro_carne: 'DATE NULL', foto_id: 'VARCHAR(40) NULL',
+    },
     personal: { documento: 'VARCHAR(30) NULL', correo: 'VARCHAR(80) NULL', matricula: 'VARCHAR(40) NULL', especialidad: 'VARCHAR(80) NULL' },
   };
   for (const [tabla, columnas] of Object.entries(NUEVAS)) {

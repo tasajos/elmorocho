@@ -112,7 +112,20 @@ export function ProveedorGranja({ children }) {
       agregarRaza: (nombre) => accion('raza-agregar', { nombre }),
       agregarEstadoVaca: (nombre) => accion('estado-agregar', { nombre }),
       cambiarEstadoVaca: (id, estadoVaca) => accion('vaca-estado', { id, estado: estadoVaca }),
-      anotarVaca: (id, tipo, datos) => accion('vaca-anotar', { ...datos, id, tipo }),
+      // Un examen puede llevar una foto o un resultado de laboratorio: se adjunta en cuanto la anotación existe.
+      async anotarVaca(id, tipo, datos, archivo) {
+        const r = await accion('vaca-anotar', { ...datos, id, tipo })
+        const examen = r && archivo && r.granja.vacas.find((v) => v.id === id)?.historial.find((h) => h.tipo === 'examen' && !h.foto)
+        if (examen) {
+          try {
+            await enviar(`/examenes/${examen.id}/foto`, await prepararFoto(archivo), api.subirFoto)
+          } catch (e) {
+            setAviso({ id: Date.now(), mensaje: e.message, error: true })
+          }
+        }
+        return r
+      },
+      vacunarGrupo: (datos) => accion('vacunar-grupo', datos),
 
       agregarPersona: (p) => accion('persona-agregar', p),
       marcarAsistencia: (id, asistencia) => accion('asistencia', { id, asistencia }),

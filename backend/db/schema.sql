@@ -130,7 +130,8 @@ CREATE TABLE IF NOT EXISTS vacas (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Historial de cada animal (su kardex). Los ordeños guardan los litros: de ahí sale la producción.
--- Las vacunas pueden llevar la fecha de la próxima dosis, y las revisiones de salud el tratamiento.
+-- `proxima` es la fecha que sigue: próxima dosis o fecha probable de parto. Los tratamientos guardan cuándo
+-- terminan y hasta cuándo dura el retiro de leche y de carne. Los exámenes pueden llevar una foto adjunta.
 CREATE TABLE IF NOT EXISTS anotaciones_vaca (
   id VARCHAR(40) PRIMARY KEY,
   vaca_id VARCHAR(40) NOT NULL,
@@ -138,8 +139,14 @@ CREATE TABLE IF NOT EXISTS anotaciones_vaca (
   tipo VARCHAR(20) NOT NULL,
   detalle VARCHAR(500) NOT NULL,
   litros DECIMAL(6,1) NULL,
+  valor DECIMAL(7,1) NULL,
+  condicion DECIMAL(2,1) NULL,
   tratamiento VARCHAR(300) NULL,
   proxima DATE NULL,
+  fin DATE NULL,
+  retiro_leche DATE NULL,
+  retiro_carne DATE NULL,
+  foto_id VARCHAR(40) NULL,
   usuario_id INT UNSIGNED NULL,
   creado TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   KEY por_fecha (fecha, tipo),

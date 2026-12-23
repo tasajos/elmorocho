@@ -35,7 +35,7 @@ function crearApp({ pool, config, almacen = null, limiteAcceso = 20 }) {
     res.set('Cache-Control', 'no-store');
     // Con la cookie SameSite, exigir JSON (o la cabecera propia al subir fotos) impide que otro sitio
     // envíe formularios en nombre del usuario.
-    const subeFoto = req.is('multipart/form-data') && req.get('X-Requested-With') === 'elmorocho' && req.path.startsWith('/fotos/');
+    const subeFoto = req.is('multipart/form-data') && req.get('X-Requested-With') === 'elmorocho' && /^\/(fotos|examenes)\//.test(req.path);
     if (req.method !== 'GET' && !req.is('application/json') && !subeFoto) return next(new HttpError(415, 'Se espera JSON.'));
     next();
   });
@@ -281,6 +281,31 @@ function crearApp({ pool, config, almacen = null, limiteAcceso = 20 }) {
     cache.set(id, req.file.buffer);
     await aLaPapelera(vieja);
     res.json({ mensaje: 'Foto guardada', cambio: null, granja: await leerEstado(pool, req.usuario) });
+  }));
+  // Foto o resultado de laboratorio adjunto a un examen del kardex. La sube quien anota la salud del animal.
+  const conSalud = (req, res, next) => next(['ganado', 'salud'].some((p) => req.usuario.permisos.includes(p)) ? undefined : new HttpError(403, 'Tu rol no tiene permiso para hacer esto. Pídeselo al administrador.'));
+  api.post('/examenes/:id/foto', conSalud, conAlmacen, (req, res, next) => recibir(req, res, (err) => {
+    if (err) return next(new HttpError(400, err.code === 'LIMIT_FILE_SIZE' ? 'La foto pesa demasiado (máximo 8 MB).' : 'No se pudo leer la foto.'));
+    next();
+  }), h(async (req, res) => {
+    const tipo = req.file && tipoDeImagen(req.file.buffer);
+    if (!tipo) throw new HttpError(400, 'El archivo no es una foto JPG, PNG o WebP.');
+    const [[nota]] = await pool.query("SELECT id, foto_id FROM anotaciones_vaca WHERE id = ? AND tipo = 'examen'", [req.params.id]);
+    if (!nota) throw new HttpError(404, 'Ese examen ya no existe.');
+    if (nota.foto_id) throw new HttpError(409, 'Ese examen ya tiene un adjunto.');
+    const id = nuevoId();
+    const driveId = await almacen.subir({ buffer: req.file.buffer, nombre: `examen-${id}.${tipo.ext}`, mime: tipo.mime });
+    try {
+      await transaccion(pool, async (cx) => {
+        await cx.query('INSERT INTO fotos SET ?', [{ id, drive_id: driveId, mime: tipo.mime, tamano: req.file.size, usuario_id: req.usuario.id }]);
+        await cx.query('UPDATE anotaciones_vaca SET foto_id = ? WHERE id = ?', [id, nota.id]);
+      });
+    } catch (err) {
+      await aLaPapelera(driveId);
+      throw err;
+    }
+    cache.set(id, req.file.buffer);
+    res.json({ mensaje: 'Examen guardado con su adjunto', cambio: null, granja: await leerEstado(pool, req.usuario) });
   }));
   api.post('/fotos/:tabla/:id/quitar', con('fotos'), conAlmacen, h(async (req, res) => {
     await aLaPapelera(await cambiarFoto(req, null));

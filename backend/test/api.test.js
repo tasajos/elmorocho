@@ -165,7 +165,8 @@ test('ganado: ordeño, peso, estado y arete repetido', async () => {
   assert.equal((await c.post('/api/acciones/vaca-anotar', { id: 'v7', tipo: 'ordeno', valor: 5000 })).status, 400);
   const p = await accion(c, 'vaca-anotar', { id: 'v1', tipo: 'peso', valor: 570 });
   assert.equal(vaca(p.granja, 'v1').peso, 570);
-  assert.deepEqual(vaca(p.granja, 'v1').historial[0], { fecha: hoy(), tipo: 'peso', detalle: '570 kg', tratamiento: null, proxima: null, autor: 'peon1' });
+  const { id: _id, ...ultima } = vaca(p.granja, 'v1').historial[0];
+  assert.deepEqual(ultima, { fecha: hoy(), tipo: 'peso', detalle: '570 kg', valor: 570, autor: 'peon1' });
   assert.equal(vaca((await c.post(`/api/deshacer/${p.cambio}`)).cuerpo.granja, 'v1').peso, 562);
   const e = await accion(c, 'vaca-estado', { id: 'v8', estado: 'ordeno' });
   assert.equal(vaca(e.granja, 'v8').litrosHoy, null);
@@ -345,7 +346,8 @@ test('veterinario: solo ve el ganado y anota vacunas y salud en el kardex', asyn
   const vaca = (gr, id) => gr.vacas.find((x) => x.id === id);
 
   const vac = await accion(v, 'vaca-anotar', { id: 'v2', tipo: 'vacuna', valor: 'Brucelosis, dosis única', proxima: '2099-01-01' });
-  assert.deepEqual(vaca(vac.granja, 'v2').historial[0], { fecha: hoy(), tipo: 'vacuna', detalle: 'Brucelosis, dosis única', tratamiento: null, proxima: '2099-01-01', autor: 'Doctora Uno' });
+  const { id: _id, ...ultima } = vaca(vac.granja, 'v2').historial[0];
+  assert.deepEqual(ultima, { fecha: hoy(), tipo: 'vacuna', detalle: 'Brucelosis, dosis única', proxima: '2099-01-01', autor: 'Doctora Uno' });
   assert.equal((await v.post('/api/acciones/vaca-anotar', { id: 'v2', tipo: 'vacuna', valor: 'X', proxima: '2000-01-01' })).status, 400);
   const sal = await accion(v, 'vaca-anotar', { id: 'v2', tipo: 'salud', valor: 'Cojea', tratamiento: 'Reposo', salud: 'observacion' });
   assert.equal(vaca(sal.granja, 'v2').salud, 'observacion');
@@ -353,8 +355,34 @@ test('veterinario: solo ve el ganado y anota vacunas y salud en el kardex', asyn
   assert.equal((await v.post('/api/acciones/vaca-anotar', { id: 'v2', tipo: 'salud', valor: 'x', salud: 'volando' })).status, 400);
   assert.equal(vaca((await v.post(`/api/deshacer/${sal.cambio}`)).cuerpo.granja, 'v2').salud, 'sana');
 
-  // Lo que no es médico, y el resto del sistema, sigue cerrado.
-  for (const [nombre, datos] of [['vaca-anotar', { id: 'v2', tipo: 'peso', valor: 400 }], ['vaca-estado', { id: 'v2', estado: 'seca' }], ['raza-agregar', { nombre: 'Gyr' }],
+  // Tratamiento con retiro de leche y carne: el animal queda en tratamiento y el ordeño avisa.
+  const tr = await accion(v, 'vaca-anotar', { id: 'v2', tipo: 'tratamiento', valor: 'Oxitetraciclina', dosis: '10 ml cada 24 h', dias: 3, retiroLeche: '2099-02-01', retiroCarne: '2099-03-01' });
+  const canela = vaca(tr.granja, 'v2');
+  assert.deepEqual([canela.salud, canela.retiroLeche, canela.retiroCarne, canela.historial[0].tratamiento], ['tratamiento', '2099-02-01', '2099-03-01', '10 ml cada 24 h']);
+  assert.equal((await v.post('/api/acciones/vaca-anotar', { id: 'v2', tipo: 'tratamiento', valor: 'X', dosis: 'y', dias: 0 })).status, 400);
+  assert.match((await accion(admin, 'vaca-anotar', { id: 'v2', tipo: 'ordeno', valor: 5 })).mensaje, /retiro de leche hasta el 2099-02-01/);
+  // Reproducción, peso con condición corporal y examen.
+  const pr = await accion(v, 'vaca-anotar', { id: 'v3', tipo: 'prenez', valor: 'Palpación', resultado: 'prenada', proxima: '2099-05-05' });
+  assert.deepEqual([vaca(pr.granja, 'v3').historial[0].detalle, vaca(pr.granja, 'v3').historial[0].proxima], ['Preñada. Palpación', '2099-05-05']);
+  const pe = await accion(v, 'vaca-anotar', { id: 'v3', tipo: 'peso', valor: 555, condicion: '3.5' });
+  assert.deepEqual([vaca(pe.granja, 'v3').peso, vaca(pe.granja, 'v3').historial[0].condicion], [555, 3.5]);
+  assert.equal((await v.post('/api/acciones/vaca-anotar', { id: 'v3', tipo: 'peso', valor: 555, condicion: '7' })).status, 400);
+  const ex = await accion(v, 'vaca-anotar', { id: 'v3', tipo: 'examen', valor: 'Hemograma normal' });
+  const examen = vaca(ex.granja, 'v3').historial[0];
+  const adj = await subir(v, `/api/examenes/${examen.id}/foto`, JPG);
+  assert.equal(adj.status, 200);
+  assert.equal(typeof vaca((await adj.json()).granja, 'v3').historial.find((x) => x.id === examen.id).foto, 'string');
+  assert.equal((await subir(v, `/api/examenes/${examen.id}/foto`, JPG)).status, 409);
+  assert.equal((await subir(v, '/api/examenes/v3-h0/foto', JPG)).status, 404);
+  // Vacunar en grupo.
+  const gr = await accion(v, 'vacunar-grupo', { ids: ['v4', 'v5', 'v8'], tipo: 'desparasitacion', valor: 'Ivermectina 1%', proxima: '2099-06-01' });
+  for (const id of ['v4', 'v5', 'v8']) assert.deepEqual([vaca(gr.granja, id).historial[0].tipo, vaca(gr.granja, id).historial[0].proxima], ['desparasitacion', '2099-06-01']);
+  assert.equal((await v.post('/api/acciones/vacunar-grupo', { ids: [], valor: 'x' })).status, 400);
+  assert.equal((await v.post('/api/acciones/vacunar-grupo', { ids: ['v4', 'nada'], valor: 'x' })).status, 404);
+  assert.equal(vaca((await v.post(`/api/deshacer/${gr.cambio}`)).cuerpo.granja, 'v4').historial[0].tipo !== 'desparasitacion', true);
+
+  // El ordeño y el resto del sistema siguen cerrados.
+  for (const [nombre, datos] of [['vaca-anotar', { id: 'v2', tipo: 'ordeno', valor: 4 }], ['vaca-estado', { id: 'v2', estado: 'seca' }], ['raza-agregar', { nombre: 'Gyr' }],
     ['vaca-agregar', { nombre: 'N', arete: '900', raza: 'jersey', estado: 'seca', nacimiento: '2024-01-01', peso: 300 }], ['regar', { id: 'a1' }], ['anotar', { tipo: 'general', texto: 'x' }]]) {
     assert.equal((await v.post(`/api/acciones/${nombre}`, datos)).status, 403, nombre);
   }
@@ -416,14 +444,15 @@ test('fotografías: van al almacén y solo las ve quien tiene sesión', async ()
   assert.equal((await subir(c, '/api/fotos/vacas/v1', Buffer.alloc(9 * 1024 * 1024, 1))).status, 400);
   assert.equal((await subir(c, '/api/fotos/usuarios/1', JPG)).status, 404);
   assert.equal((await subir(c, '/api/fotos/vacas/zz', JPG)).status, 404);
-  assert.equal(drive.size, 0);
+  const antes = drive.size;
+  assert.equal(antes, 1); // el adjunto del examen de la prueba del veterinario
 
   const r = await subir(c, '/api/fotos/vacas/v1', JPG, { nombre: '../../x.php' });
   assert.equal(r.status, 200);
   const g = (await r.json()).granja;
   const foto = g.vacas.find((v) => v.id === 'v1').foto;
   assert.match(g.registro[0].texto, /^Nueva foto de Lucera \(014\)\.$/);
-  const [guardada] = [...drive.values()];
+  const [guardada] = [...drive.values()].slice(antes);
   assert.match(guardada.nombre, /^vacas-[0-9a-f]+\.jpg$/);
   assert.equal(guardada.mime, 'image/jpeg');
 
@@ -437,7 +466,7 @@ test('fotografías: van al almacén y solo las ve quien tiene sesión', async ()
   const r2 = await subir(c, '/api/fotos/vacas/v1', png);
   const foto2 = (await r2.json()).granja.vacas.find((v) => v.id === 'v1').foto;
   assert.notEqual(foto2, foto);
-  assert.deepEqual([...drive.values()].map((d) => d.papelera), [true, false]);
+  assert.deepEqual([...drive.values()].slice(antes).map((d) => d.papelera), [true, false]);
   assert.equal((await c.get(`/api/fotos/${foto}`)).status, 404);
   assert.equal((await subir(c, '/api/fotos/parcelas/a1', JPG)).status, 200);
   assert.equal((await subir(c, '/api/fotos/personal/p1', JPG)).status, 200);
@@ -445,7 +474,7 @@ test('fotografías: van al almacén y solo las ve quien tiene sesión', async ()
   const q = await c.post('/api/fotos/vacas/v1/quitar');
   assert.equal(q.cuerpo.granja.vacas.find((v) => v.id === 'v1').foto, null);
   assert.equal((await c.post('/api/fotos/vacas/v1/quitar')).status, 409);
-  assert.equal((await pool.query('SELECT COUNT(*) n FROM fotos'))[0][0].n, 2);
+  assert.equal((await pool.query('SELECT COUNT(*) n FROM fotos'))[0][0].n, 2 + antes);
 
   // Sin el permiso "fotos" no se sube; sin Drive configurado, el sistema lo dice.
   const admin = cliente();

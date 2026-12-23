@@ -571,3 +571,31 @@ html { overflow-x: clip; }
 @media (max-width: 760px) {
   .kx-cabeza, .kx-tarjetas { grid-template-columns: 1fr; } .kx-foto { min-height: 220px; } .kx-datos { grid-template-columns: repeat(2, 1fr); }
 }
+/* Kardex: sanidad, reproducción, peso, avisos y vacunación en grupo */
+.kx-tarjetas { grid-template-columns: repeat(4, 1fr); }
+.kx-tarjeta.s-repro { background: #f6e3ee; } .kx-tarjeta.s-repro header { color: #8a2f5f; }
+.kx-tarjeta.s-peso { background: var(--be); } .kx-tarjeta.s-peso header { color: #6b5320; }
+.kx-curva { width: 100%; height: 58px; color: var(--az); overflow: visible; }
+.kx-botones { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .kx-botones .fotos-acciones { margin: 0; }
+.kx-anotar-tope { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 14px; }
+.panel .kx-anotar-tope h3 { margin: 0; } .kx-anotar-tope select { min-width: 220px; }
+.kx-alerta { display: flex; gap: 8px; align-items: center; background: var(--na-2); color: #7a2204; border-radius: 14px; padding: 10px 14px; font-weight: 600; font-size: 14.500px; }
+.kx-alerta.grande { margin-top: 18px; padding: 14px 18px; align-items: flex-start; } .kx-alerta svg { flex: none; }
+.kx-adjunto { display: inline-flex; align-items: center; gap: 10px; margin: 8px 0 4px; font-weight: 700; color: var(--az-2); }
+.kx-adjunto img { width: 84px; height: 60px; object-fit: cover; border-radius: 10px; border: 1px solid var(--linea); }
+.t-desparasitacion .kx-icono, .t-examen .kx-icono { background: var(--celeste); color: #17457a; } .t-tratamiento .kx-icono { background: var(--na); color: #fff; }
+.t-celo .kx-icono, .t-servicio .kx-icono, .t-prenez .kx-icono { background: #f6e3ee; color: #8a2f5f; }
+.panel.ancho { width: min(680px, calc(100vw - 32px)); } .panel.ancho form { display: grid; gap: 14px; }
+.gr-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; max-height: 300px; overflow: auto; padding: 4px; }
+.gr-lista label { display: flex; gap: 10px; align-items: center; background: #fff; border: 1px solid var(--linea); border-radius: 14px; padding: 8px 12px; cursor: pointer; }
+.gr-lista input { width: 20px; height: 20px; flex: none; accent-color: var(--az); } .gr-lista span { display: grid; line-height: 1.25; }
+.gr-lista label:has(:checked) { border-color: var(--az-2); background: var(--celeste); }
+.avisos-sanidad { margin-bottom: 18px; padding: 16px 18px; border-radius: var(--r); background: #ffffff14; border: 1px solid #ffffff2e; backdrop-filter: blur(14px); }
+.avisos-sanidad h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 17px; }
+.avisos-sanidad h2 small { background: var(--am); color: #0e1f38; border-radius: 99px; padding: 1px 9px; font-weight: 800; }
+.avisos-sanidad ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+.avisos-sanidad button { width: 100%; display: flex; gap: 10px; align-items: flex-start; text-align: left; padding: 10px 14px; border-radius: 16px; background: #ffffff1f; }
+.avisos-sanidad button:hover { background: #ffffff33; } .avisos-sanidad button.urgente { background: #f0691a40; box-shadow: inset 0 0 0 1px #f0691a; }
+.avisos-sanidad span { display: grid; line-height: 1.3; } .avisos-sanidad span small { color: inherit; opacity: .8; } .avisos-sanidad svg { flex: none; margin-top: 2px; }
+@media (max-width: 980px) { .kx-tarjetas { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 560px) { .kx-tarjetas { grid-template-columns: 1fr; } }
