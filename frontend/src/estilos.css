@@ -480,10 +480,11 @@ input:not([type=radio]), select, textarea { color: #0e1f38; border-color: transp
 .usuarios .inactivo .yo { color: #fff; }
 
 /* Portada del inicio */
-.cine { min-height: calc(100svh - 104px); display: flex; flex-direction: column; justify-content: flex-end; gap: 30px; padding: 24px 4px 26px; }
+/* La portada ocupa cerca de la mitad de la pantalla: el titular queda arriba y las fichas se ven sin desplazarse. */
+.cine { min-height: clamp(300px, 46svh, 460px); display: flex; flex-direction: column; justify-content: flex-end; gap: 30px; padding: 24px 4px 26px; }
 .cine-centro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 410px); gap: 40px; align-items: end; }
 .cine-lema > p { font-size: 18px; font-weight: 500; }
-.cine-lema h1 { font-size: clamp(40px, 6.200vw, 92px); line-height: .98; letter-spacing: -.03em; margin: 10px 0 26px; max-width: 14ch; text-wrap: balance; text-shadow: 0 2px 30px #081c3d80; animation: aparecer .6s ease-out; }
+.cine-lema h1 { font-size: clamp(38px, 5vw, 76px); line-height: .98; letter-spacing: -.03em; margin: 10px 0 26px; max-width: 14ch; text-wrap: balance; text-shadow: 0 2px 30px #081c3d80; animation: aparecer .6s ease-out; }
 @keyframes aparecer { from { opacity: 0; transform: translateY(10px); } }
 .cine-tareas { padding: 18px 22px 10px; }
 .cine-tareas .reloj { font-weight: 800; font-size: 18px; color: var(--am); }
